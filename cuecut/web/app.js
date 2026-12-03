@@ -694,7 +694,7 @@ async function main() {
   S.state = await api('/api/state');
   document.title = `${S.cfg.title} · CueCut`;
   $('title').textContent = S.cfg.title;
-  $('medianame').textContent = S.cfg.mediaName || 'remotion';
+  $('medianame').textContent = S.cfg.mediaName || (S.cfg.mode === 'text' ? S.cfg.cues || 'text' : 'remotion');
   await mountPlayer();
   await Promise.all([loadCues(), loadPeaks(), loadNotes(), loadRound()]);
   timelineEvents();
