@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+node_modules/
+.review/
+demo/
+# generated example media
+examples/remotion/*.wav
+examples/remotion/*.srt
+examples/remotion/*.mp4

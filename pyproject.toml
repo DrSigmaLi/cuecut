@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "getcuecut"
+version = "0.0.1"
+description = "Timestamped review notes on a video or audio cut: a reviewer marks moments in the browser, an agent answers them from the command line."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "DrSigmaLi" }]
+keywords = ["video review", "remotion", "subtitles", "ai agents", "editing"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Topic :: Multimedia :: Video",
+  "Environment :: Web Environment",
+]
+dependencies = []
+
+[project.scripts]
+cuecut = "cuecut.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/DrSigmaLi/cuecut"
+Issues = "https://github.com/DrSigmaLi/cuecut/issues"
+
+[tool.setuptools]
+packages = ["cuecut"]
+
+[tool.setuptools.package-data]
+cuecut = ["web/*"]

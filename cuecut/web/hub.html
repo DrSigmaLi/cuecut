@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CueCut hub</title>
+<link rel="stylesheet" href="/_desk/style.css">
+<style>
+  body { display: block; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 8px 0; }
+  .row h3 { margin: 0 0 2px; font-size: 15px; }
+  .row .meta { color: var(--muted); font-size: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .badge { border-radius: 9px; padding: 0 7px; font-size: 11px; color: #000; }
+  .b-ready { background: var(--checked); } .b-wip { background: var(--muted); } .b-run { background: var(--accent); }
+  .acts { display: flex; gap: 6px; }
+  a.primary { background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 4px 12px; text-decoration: none; font-weight: 600; }
+  .counts span { margin-right: 8px; }
+</style>
+</head>
+<body>
+<header class="bar"><div class="title"><strong id="h">CueCut</strong><span class="muted" id="sub"></span></div>
+  <div class="bar-right"><button id="langbtn" class="ghost"></button></div></header>
+<div class="wrap" id="list"></div>
+<script type="module">
+import {lang, toggleLang} from '/_desk/i18n.js';
+const L = {
+  en: {sub: 'every submitted review folder', open: 'Open', remove: 'Remove', ready: 'ready', wip: 'in progress', running: 'running',
+       missing: 'folder missing', empty: 'Nothing submitted yet. Run: cuecut submit <folder> --ready', o: 'open', d: 'doing', n: 'done', c: 'checked', confirm: 'Remove from the hub? (notes stay in the folder)'},
+  zh: {sub: '所有提交的审阅文件夹', open: '打开', remove: '移除', ready: '可审', wip: '制作中', running: '运行中',
+       missing: '文件夹不存在', empty: '还没有提交。运行：cuecut submit <folder> --ready', o: '待处理', d: '处理中', n: '已处理', c: '已确认', confirm: '从列表移除？（标注仍留在文件夹里）'},
+};
+const t = (k) => L[lang()][k];
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+async function load() {
+  document.getElementById('sub').textContent = t('sub');
+  document.getElementById('langbtn').textContent = lang() === 'en' ? '中文' : 'English';
+  const {pages} = await (await fetch('/hub/api/list')).json();
+  const box = document.getElementById('list');
+  box.textContent = '';
+  if (!pages.length) { box.append(el('p', 'muted', t('empty'))); return; }
+  for (const p of pages) {
+    const row = el('div', 'row'), left = el('div');
+    left.append(el('h3', null, p.title));
+    const meta = el('div', 'meta');
+    meta.append(el('span', `badge ${p.ready ? 'b-ready' : 'b-wip'}`, p.ready ? t('ready') : t('wip')));
+    if (p.running) meta.append(el('span', 'badge b-run', t('running')));
+    meta.append(el('span', null, p.folder), el('span', null, p.media || ''), el('span', null, (p.submitted || '').replace('T', ' ')));
+    if (p.missing) meta.append(el('span', null, t('missing')));
+    if (p.problem) meta.append(el('span', null, p.problem));
+    if (p.counts) {
+      const c = el('span', 'counts');
+      for (const [k, s] of [['open', 'o'], ['doing', 'd'], ['done', 'n'], ['checked', 'c']]) if (p.counts[k]) c.append(el('span', null, `${t(s)} ${p.counts[k]}`));
+      meta.append(c);
+    }
+    left.append(meta);
+    const acts = el('div', 'acts');
+    if (!p.missing) { const a = el('a', 'primary', t('open')); a.href = `/hub/open/${encodeURIComponent(p.key)}`; acts.append(a); }
+    const rm = el('button', 'ghost', t('remove'));
+    rm.onclick = async () => { if (confirm(t('confirm'))) { await fetch('/hub/api/remove', {method: 'POST', body: JSON.stringify({key: p.key})}); load(); } };
+    acts.append(rm);
+    row.append(left, acts);
+    box.append(row);
+  }
+}
+document.getElementById('langbtn').onclick = () => { toggleLang(); load(); };
+load();
+setInterval(load, 5000);
+</script>
+</body>
+</html>

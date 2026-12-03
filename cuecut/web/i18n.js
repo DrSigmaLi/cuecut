@@ -1,0 +1,55 @@
+// Interface strings. English is the default; the language button switches to Chinese and the choice is remembered.
+
+const STR = {
+  en: {
+    notes: 'Notes', cues: 'Lines', stats: 'Pace', search: 'Search lines and notes  (/)',
+    all: 'All', open: 'Open', doing: 'Doing', done: 'Done', checked: 'Checked',
+    newNote: 'Note at', newRange: 'Note on', placeholder: 'What should change here?  Enter saves, Shift+Enter new line, Esc cancels',
+    suggest: 'Replacement text for this line (optional)', save: 'Save', cancel: 'Cancel',
+    reply: 'Reply', noNotes: 'No notes yet. Press N to add one at the playhead.',
+    markChecked: 'Looks good', reopen: 'Reopen', delete: 'Delete', edit: 'Edit', confirmDelete: 'Delete note',
+    start: 'Start', markDone: 'Mark done',
+    loop: 'Loop', speed: 'Speed', reloaded: 'Reloaded', newBuild: 'New version loaded',
+    answered: 'answered', noCues: 'No subtitle file. Add an .srt, .vtt or cues .json next to the media to get lines and pace.',
+    pace: 'Speech rate', unitEn: 'words/s', unitZh: 'chars/s', perMin: 'per min', median: 'median', net: 'net',
+    gross: 'with pauses', fast: 'fast', quick: 'quick', ok: 'normal', slow: 'slow', skip: 'not counted',
+    help: 'Keys', helpBody: [
+      ['Space', 'play / pause'], ['N', 'note at the playhead (or on the selection)'], ['← →', '1 s  (Shift: 5 s)'],
+      ['[  ]', 'previous / next line'], ['L', 'loop the current line or the selection'], ['/', 'search'],
+      ['Esc', 'close / clear selection'], ['Drag on the timeline', 'select a range'],
+    ],
+    lang: '中文', paused: 'Paused: the window lost focus', error: 'Error', suggestLabel: 'suggest', from: 'from',
+    filesWatched: 'The page reloads by itself when the media, subtitles or notes change on disk.',
+  },
+  zh: {
+    notes: '标注', cues: '台词', stats: '语速', search: '搜索台词和标注（/）',
+    all: '全部', open: '待处理', doing: '处理中', done: '已处理', checked: '已确认',
+    newNote: '标注于', newRange: '标注区间', placeholder: '这里要改什么？Enter 保存，Shift+Enter 换行，Esc 取消',
+    suggest: '这一句改成（可选）', save: '保存', cancel: '取消',
+    reply: '回复', noNotes: '还没有标注。按 N 在播放位置添加。',
+    markChecked: '看过了', reopen: '重新打开', delete: '删除', edit: '编辑', confirmDelete: '删除标注',
+    start: '开始处理', markDone: '标为已处理',
+    loop: '循环', speed: '速度', reloaded: '已重新载入', newBuild: '已载入新版本',
+    answered: '已回复', noCues: '没有字幕文件。把 .srt、.vtt 或 cues .json 放在媒体旁边即可显示台词和语速。',
+    pace: '语速', unitEn: '词/秒', unitZh: '字/秒', perMin: '每分钟', median: '中位数', net: '净',
+    gross: '含停顿', fast: '偏快', quick: '稍快', ok: '正常', slow: '偏慢', skip: '不计',
+    help: '快捷键', helpBody: [
+      ['空格', '播放 / 暂停'], ['N', '在播放位置（或选区）添加标注'], ['← →', '1 秒（Shift：5 秒）'],
+      ['[  ]', '上一句 / 下一句'], ['L', '循环当前句或选区'], ['/', '搜索'],
+      ['Esc', '关闭 / 清除选区'], ['在时间轴上拖动', '选择区间'],
+    ],
+    lang: 'English', paused: '窗口失去焦点，已暂停', error: '错误', suggestLabel: '改为', from: '原文',
+    filesWatched: '媒体、字幕或标注在磁盘上改变时，页面会自动重新载入。',
+  },
+};
+
+let current = 'en';
+try { current = localStorage.getItem('cuecut-lang') || 'en'; } catch { /* storage blocked */ }
+if (!STR[current]) current = 'en';
+
+export const lang = () => current;
+export const t = (k) => STR[current][k] ?? STR.en[k] ?? k;
+export function toggleLang() {
+  current = current === 'en' ? 'zh' : 'en';
+  try { localStorage.setItem('cuecut-lang', current); } catch { /* storage blocked */ }
+}

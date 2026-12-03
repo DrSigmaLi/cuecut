@@ -1,0 +1,14 @@
+{
+  "name": "cuecut-remotion-example",
+  "private": true,
+  "description": "Dependencies the CueCut Remotion example needs. Run `npm install` here, then `python examples/make_demo.py examples/remotion` for the audio and subtitles.",
+  "dependencies": {
+    "@remotion/player": "4.0.535",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "remotion": "4.0.535"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "title": "CueCut · Remotion example",
+  "audio": "narration.wav",
+  "cards": [
+    {"text": "This is a demo cut, written by a script.", "from": 0.6, "seconds": 5.4, "color": "#5aa9ff"},
+    {"text": "The voice is a row of tones.", "from": 6.4, "seconds": 4.6, "color": "#edc56d"},
+    {"text": "Each tone lasts as long as its line.", "from": 11.3, "seconds": 5.2, "color": "#5fae74"},
+    {"text": "Edit this text and the page updates.", "from": 16.7, "seconds": 4.0, "color": "#e06c6c"}
+  ]
+}

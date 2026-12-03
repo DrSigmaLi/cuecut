@@ -1,0 +1,106 @@
+# CueCut（协作剪辑台）
+
+**在视频或音频成片上按时间点做标注。审片人在浏览器里标出具体时刻，agent（或人）在命令行里回复，页面实时更新。**
+
+[English](README.md)
+
+![CueCut：视频、波形、按语速着色的台词条、标注标记，以及右侧已回复的标注](docs/screenshot.jpg)
+
+CueCut 来自一个小型科普视频频道：每一版剪辑由 AI coding agent 完成，由人来审。在聊天里写"大概 1:20 那里音乐太响"会丢掉准确的时刻，CueCut 把它留下来。审片人在准确的那一帧按 **N**，写下要改什么，标注就写进一个普通的 JSON 文件和一份只追加的事件日志。agent 读日志、改片、回复、把标注标为已处理；页面自己载入新的成片、回复和状态，不用刷新。
+
+- **任何媒体文件**：指向一个放着 mp4、webm、mov、wav、mp3 等文件的文件夹，可选一个 `.srt` / `.vtt` / JSON 字幕文件。不渲染、不上传，一切留在本机。
+- **或直接播放 Remotion composition**：给出 Remotion 组件和 props，页面用 `@remotion/player` 实时播放真正的模板，代码或 props 改了会自动重建或重载。
+- **精确到时刻的标注**：可以是一个点，也可以是一段区间（在时间轴上拖动），还可以附上当前字幕句的替换文字。状态：`open → doing → done → checked`（待处理 → 处理中 → 已处理 → 已确认）。
+- **为 agent 设计**：`notes.json` 是状态，`events.log` 可以 tail，`cuecut notes` 命令可以列出、开始、回复、关闭标注，带文件锁，页面和 agent 可以同时写。
+- **波形图带削波标记**；字幕句按语速着色（每秒词数或字数，与本片自己的中位数比较）；搜索台词和标注；循环一句或一段；0.5–2 倍速。
+- **Hub**：一个常开的页面列出所有提交过的文件夹及其待处理、已处理数量，按需启动每个页面的服务。
+- **手机和局域网**：`--lan` 通过一次性 token 链接给其他设备访问。窗口失去焦点时自动暂停。
+- **零依赖**：Python 3.10+ 标准库加一个静态页面。ffmpeg（可选）用来画非 WAV 文件的波形；只有 Remotion 模式需要 Node 和 esbuild。
+
+界面默认英文，右上角按钮可切换中文，选择会被记住。
+
+## 快速开始
+
+```bash
+git clone https://github.com/DrSigmaLi/cuecut
+cd cuecut
+python examples/make_demo.py demo          # 生成测试视频、旁白和字幕
+python -m cuecut serve demo --open    # http://127.0.0.1:8791/
+```
+
+按 **N**，输入，**Enter** 保存。然后像 agent 一样回复它：
+
+```bash
+python -m cuecut notes demo list
+python -m cuecut notes demo start n0001
+python -m cuecut notes demo reply n0001 "v02 里音乐降了 4 dB" --done
+```
+
+两秒内页面上就会出现回复。
+
+## 审阅文件夹
+
+任何文件夹都可以。没有配置时，播放最新的视频（没有视频就播放音频），同名字幕文件（`cut.srt`、`cut.vtt`、`cut.cues.json`）提供台词。用 `review.json` 可以写明：
+
+```json
+{
+  "title": "第 12 期 粗剪",
+  "media": "renders/cut_v03.mp4",
+  "audio": "audio/narration.wav",
+  "cues": "renders/cut_v03.srt",
+  "cue_offset": 0.0,
+  "lang": "zh",
+  "state_dir": ".review"
+}
+```
+
+`lang` 为 `zh` 时语速按每秒字数计，为 `en` 时按每秒词数计；不写则按文本猜测。所有路径必须在文件夹内。服务只写 `state_dir`，并且不对外提供 `state_dir` 和 `review.json`。磁盘上的文件改变（新成片、重新对齐的字幕、新旁白）时，打开的页面会重新载入并保持播放位置。
+
+## Remotion 模式
+
+```json
+{
+  "remotion": {"entry": "src/Review.tsx", "props": "props.json"},
+  "audio": "narration.wav",
+  "cues": "narration.srt"
+}
+```
+
+entry 模块导出组件和尺寸：
+
+```tsx
+export const component = MyVideo;
+export const fps = 30, width = 1920, height = 1080;
+export const durationInFrames = (props: Props) => 30 * props.seconds;   // 或一个数字
+```
+
+`react`、`react-dom`、`remotion`、`@remotion/player`、`esbuild` 需要装在 entry 能解析到的位置（在别处时设置 `remotion.node_modules`）。完整示例见 [`examples/remotion`](examples/remotion)。
+
+## 标注与 agent 循环
+
+| 命令 | 作用 |
+|---|---|
+| `cuecut notes <folder> list [--status open,doing] [--json]` | 按时间顺序列出标注 |
+| `cuecut notes <folder> show <id>` | 以 JSON 显示一条 |
+| `cuecut notes <folder> start <id>` | 状态改为 `doing` |
+| `cuecut notes <folder> reply <id> "<text>" [--done]` | 写回复，可同时关闭 |
+| `cuecut notes <folder> status <id> <status>` | 设置任意状态 |
+| `cuecut notes <folder> add <seconds> "<text>"` | 从 agent 一侧添加标注 |
+| `cuecut notes <folder> tail [-f]` | 打印事件日志，`-f` 持续跟随 |
+
+给 coding agent 的典型指令：*"运行 `cuecut notes ./ep12 tail -f`。每出现一条 NEW，先标为 doing，改片，重新渲染到同一个文件，然后回复改了什么并标为 done。不要标 checked，那是审片人的。"*
+
+## Hub
+
+```bash
+cuecut hub                                  # http://127.0.0.1:8700/
+cuecut submit ./ep12 --title "EP12 粗剪 v03" --ready
+```
+
+## 快捷键
+
+空格 播放/暂停 · N 标注 · ← → 1 秒（Shift 5 秒）· [ ] 上一句/下一句 · L 循环 · / 搜索 · Esc 关闭/清除选区 · 时间轴上拖动选区，滚轮缩放，Shift+滚轮平移，双击复位。
+
+## 许可
+
+MIT

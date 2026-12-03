@@ -1,0 +1,246 @@
+"""The hub: one always-on page listing every review folder, starting each page's server on demand.
+
+The register is <home>/hub.json (home: CUECUT_HOME or ~/.cuecut):
+    {"pages": {"<key>": {"folder": "...", "title": "...", "ready": true, "submitted": "...", "port": 8712, "pid": 1234}}}
+
+`cuecut submit <folder>` adds or refreshes an entry; the hub page lists them with their note counts. Opening an
+entry starts `cuecut serve <folder> --port <free port in the pool> --idle-exit <seconds>` when no server answers
+on the entry's port, waits for it, and redirects there. A page server ends itself after the idle time and is started
+again on the next visit. The hub's liveness probe sends X-CueCut-Probe so it does not keep a page alive.
+
+Routes: /  the hub page;  /hub/api/list;  /hub/open/<key>;  POST /hub/api/remove {key}.
+"""
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+from . import config as config_mod
+from . import lan_gate
+from .notes import NoteStore
+from .server import PROBE_HEADER, WEB
+
+_lock = threading.Lock()
+
+
+def register_path() -> Path:
+    return lan_gate.home() / "hub.json"
+
+
+def load_register() -> dict:
+    p = register_path()
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"pages": {}}
+
+
+def save_register(doc: dict) -> None:
+    p = register_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def key_for(folder: Path) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", folder.name).strip("-") or "page"
+
+
+def submit(folder: str | Path, title: str | None = None, ready: bool = False, key: str | None = None) -> str:
+    cfg = config_mod.load(folder)  # refuses a folder with nothing to play
+    with _lock:
+        doc = load_register()
+        pages = doc.setdefault("pages", {})
+        k = key or next((k for k, v in pages.items() if Path(v["folder"]) == cfg.folder), None) or key_for(cfg.folder)
+        base, i = k, 2
+        while k in pages and Path(pages[k]["folder"]) != cfg.folder:
+            k, i = f"{base}-{i}", i + 1
+        entry = pages.get(k, {})
+        entry.update({"folder": str(cfg.folder), "title": title or entry.get("title") or cfg.title, "ready": ready,
+                      "submitted": datetime.now().strftime("%Y-%m-%dT%H:%M:%S")})
+        pages[k] = entry
+        save_register(doc)
+    return k
+
+
+def remove(key: str) -> bool:
+    with _lock:
+        doc = load_register()
+        gone = doc.get("pages", {}).pop(key, None) is not None
+        if gone:
+            save_register(doc)
+    return gone
+
+
+def alive(port: int | None) -> bool:
+    if not port:
+        return False
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=0.6)
+        c.request("HEAD", "/api/state", headers={PROBE_HEADER: "1"})
+        ok = c.getresponse().status == 200
+        c.close()
+        return ok
+    except OSError:
+        return False
+
+
+def free_port(lo: int, hi: int, taken: set[int]) -> int:
+    for p in range(lo, hi + 1):
+        if p in taken:
+            continue
+        with socket.socket() as s:
+            try:
+                s.bind(("0.0.0.0", p))
+                return p
+            except OSError:
+                continue
+    raise RuntimeError(f"no free port in {lo}-{hi}")
+
+
+class Hub:
+    def __init__(self, pool: tuple[int, int], lan: bool, idle_exit: int):
+        self.pool, self.lan, self.idle_exit = pool, lan, idle_exit
+        self.token = lan_gate.token() if lan else None
+
+    def listing(self) -> list[dict]:
+        out = []
+        for k, v in load_register().get("pages", {}).items():
+            folder = Path(v["folder"])
+            row = {"key": k, "title": v.get("title") or folder.name, "folder": folder.name, "ready": v.get("ready"),
+                   "submitted": v.get("submitted"), "running": alive(v.get("port")), "missing": not folder.is_dir()}
+            if folder.is_dir():
+                try:
+                    cfg = config_mod.load(folder)
+                    row["counts"] = NoteStore(cfg.state_dir).counts()
+                    row["media"] = cfg.rel(cfg.media) if cfg.media else "remotion"
+                except (config_mod.ConfigError, ValueError, OSError) as e:
+                    row["problem"] = str(e)
+            out.append(row)
+        out.sort(key=lambda r: r.get("submitted") or "", reverse=True)
+        return out
+
+    def open(self, key: str) -> int:
+        with _lock:
+            doc = load_register()
+            v = doc.get("pages", {}).get(key)
+            if not v:
+                raise KeyError(key)
+            if alive(v.get("port")):
+                return v["port"]
+            taken = {e.get("port") for e in doc["pages"].values() if e.get("port")}
+            port = free_port(*self.pool, taken - {v.get("port")})
+            cmd = [sys.executable, "-m", "cuecut", "serve", v["folder"], "--port", str(port)]
+            if self.idle_exit:
+                cmd += ["--idle-exit", str(self.idle_exit)]
+            if self.lan:
+                cmd.append("--lan")
+            log = lan_gate.home() / "logs" / f"{key}.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0  # DETACHED_PROCESS | NEW_PROCESS_GROUP
+            env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parent.parent))
+            with log.open("a", encoding="utf-8") as f:
+                proc = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                        creationflags=flags, start_new_session=sys.platform != "win32", env=env)
+            v["port"], v["pid"] = port, proc.pid
+            save_register(doc)
+        deadline = time.monotonic() + 60  # a Remotion page bundles before it answers
+        while time.monotonic() < deadline:
+            if alive(port):
+                return port
+            if proc.poll() is not None:
+                raise RuntimeError(f"the page server exited; see {log}")
+            time.sleep(0.2)
+        raise RuntimeError(f"the page server did not answer within 60 s; see {log}")
+
+
+def make_hub_server(hub: Hub, port: int) -> ThreadingHTTPServer:
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def send_json(self, obj, status=200):
+            body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if not lan_gate.admit(self, hub.token):
+                return
+            path = urlparse(self.path).path
+            if path in ("/", "/index.html") or path.startswith("/_desk/"):
+                f = WEB / ("hub.html" if path in ("/", "/index.html") else path[len("/_desk/"):])
+                f = f.resolve()
+                if not f.is_relative_to(WEB) or not f.is_file():
+                    return self.send_json({"error": "not found"}, 404)
+                body = f.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8" if f.suffix == ".html" else
+                                 "text/javascript" if f.suffix == ".js" else "text/css")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                return self.wfile.write(body)
+            if path == "/hub/api/list":
+                return self.send_json({"pages": hub.listing()})
+            if path.startswith("/hub/open/"):
+                key = unquote(path[len("/hub/open/"):])
+                try:
+                    p = hub.open(key)
+                except KeyError:
+                    return self.send_json({"error": f"no page {key}"}, 404)
+                except RuntimeError as e:
+                    return self.send_json({"error": str(e)}, 500)
+                host = (self.headers.get("Host") or "127.0.0.1").rsplit(":", 1)[0]
+                self.send_response(302)
+                self.send_header("Location", f"http://{host}:{p}/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_json({"error": "not found"}, 404)
+
+        def do_POST(self):
+            if not lan_gate.admit(self, hub.token):
+                return
+            if urlparse(self.path).path != "/hub/api/remove":
+                return self.send_json({"error": "not found"}, 404)
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                key = json.loads(self.rfile.read(n) or b"{}").get("key", "")
+            except (json.JSONDecodeError, AttributeError):
+                return self.send_json({"error": "body must be {\"key\": ...}"}, 400)
+            self.send_json({"removed": remove(key)})
+
+    srv = ThreadingHTTPServer(("0.0.0.0" if hub.lan else "127.0.0.1", port), H)
+    srv.daemon_threads = True
+    return srv
+
+
+def run(port: int, pool: tuple[int, int], lan: bool, idle_exit: int) -> None:
+    hub = Hub(pool, lan, idle_exit)
+    srv = make_hub_server(hub, port)
+    print(f"CueCut hub\n  http://127.0.0.1:{port}/\n  register: {register_path()}", flush=True)
+    if lan:
+        for ip in lan_gate.addresses():
+            print(f"  http://{ip}:{port}/?token={hub.token}", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()

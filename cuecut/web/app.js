@@ -1,0 +1,606 @@
+// CueCut page. Plays the folder's media (or a Remotion composition), draws the waveform, lines and notes on one
+// timeline, and keeps notes in sync with the server, which an agent answers from the command line.
+import {t, toggleLang, lang as uiLang} from './i18n.js';
+import {cueRates, guessLang, rateStats, rateClass, windowRate, RATE_COLORS, fmtRate} from './speech_rate.js';
+
+const $ = (id) => document.getElementById(id);
+const S = {
+  cfg: null, state: null, player: null, cues: [], rows: [], stats: null, lang: 'en', peaks: null,
+  notes: [], filter: 'all', search: '', loop: false, sel: null, view: null, composing: null, editing: null,
+  tab: 'notes',
+};
+
+// ------------------------------------------------------------------------------------------------ utilities
+const fmt = (s) => {
+  if (s == null || !isFinite(s)) return '0:00.0';
+  const m = Math.floor(s / 60), r = s - m * 60;
+  return `${m}:${r.toFixed(1).padStart(4, '0')}`;
+};
+async function api(path, opts = {}) {
+  const r = await fetch(path, {headers: {'Content-Type': 'application/json'}, ...opts,
+    body: opts.body ? JSON.stringify(opts.body) : undefined});
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || `${r.status}`);
+  return body;
+}
+let toastTimer;
+function toast(msg, err = false) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.className = 'toast'), err ? 6000 : 2200);
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function highlight(parent, text, q) {
+  if (!q) { parent.append(text); return; }
+  const lo = text.toLowerCase();
+  let i = 0, j;
+  while ((j = lo.indexOf(q, i)) >= 0) {
+    parent.append(text.slice(i, j), el('mark', null, text.slice(j, j + q.length)));
+    i = j + q.length;
+  }
+  parent.append(text.slice(i));
+}
+const matches = (s) => !S.search || String(s || '').toLowerCase().includes(S.search);
+
+// ------------------------------------------------------------------------------------------------ players
+// Every player has the same small interface, so the rest of the page does not care what plays.
+function mediaPlayer(host, cfg) {
+  const isAudio = cfg.mode === 'audio';
+  const m = document.createElement(isAudio ? 'audio' : 'video');
+  m.src = cfg.media;
+  m.preload = 'auto';
+  m.playsInline = true;
+  if (isAudio) {
+    host.classList.add('audio');
+    const p = el('div', 'prompter');
+    p.append(el('div', 'prev'), el('div', 'cur'), el('div', 'next'));
+    host.append(p, m);
+  } else {
+    host.append(m);
+  }
+  return {
+    duration: () => (isFinite(m.duration) ? m.duration : S.peaks?.duration || 0),
+    time: () => m.currentTime,
+    seek: (s) => { m.currentTime = Math.max(0, s); },
+    play: () => m.play().catch(() => {}),
+    pause: () => m.pause(),
+    playing: () => !m.paused && !m.ended,
+    setRate: (r) => { m.playbackRate = r; },
+    reload(url) {
+      const at = m.currentTime, was = !m.paused;
+      m.src = url;
+      m.addEventListener('loadedmetadata', () => { m.currentTime = at; if (was) m.play().catch(() => {}); }, {once: true});
+    },
+    onReady: (fn) => m.addEventListener('loadedmetadata', fn),
+    destroy: () => { m.pause(); m.remove(); },
+    prompter: isAudio ? host.querySelector('.prompter') : null,
+  };
+}
+
+async function remotionPlayer(host, bundleId) {
+  window.remotion_staticBase = '/files';  // staticFile('x') -> /files/x, served from the review folder
+  const mod = await import(`/_bundle/remotion.js?b=${bundleId}`);
+  const props = await api('/api/props');
+  const box = el('div', 'remotion-host');
+  host.append(box);
+  const p = await mod.mount(box, props);
+  return {...p, destroy: () => { p.destroy(); box.remove(); }, reload: () => {}};
+}
+
+async function mountPlayer() {
+  const host = $('player');
+  const at = S.player ? S.player.time() : 0;
+  if (S.player) S.player.destroy();
+  host.className = 'player';
+  if (S.cfg.mode === 'remotion') {
+    if (!S.state.bundle) { toast(S.state.error || 'bundle not built', true); return; }
+    try {
+      S.player = await remotionPlayer(host, S.state.bundle);
+    } catch (e) {
+      toast(`${t('error')}: ${e.message}`, true);
+      return;
+    }
+  } else {
+    S.player = mediaPlayer(host, S.cfg);
+  }
+  S.player.setRate(+$('speed').value);
+  if (at) S.player.seek(at);
+  S.player.onReady?.(() => drawTimeline());
+}
+
+// ------------------------------------------------------------------------------------------------ data
+async function loadCues() {
+  S.cues = await api('/api/cues');
+  S.lang = S.cfg.lang || guessLang(S.cues);
+  S.rows = cueRates(S.cues, S.lang);
+  S.stats = rateStats(S.rows);
+  renderCues();
+  renderStats();
+}
+async function loadPeaks() {
+  S.peaks = S.cfg.waveform ? await api('/api/peaks').catch(() => null) : null;
+  drawTimeline();
+}
+async function loadNotes(announce = false) {
+  const before = new Map(S.notes.map((n) => [n.id, n]));
+  S.notes = (await api('/api/notes')).notes;
+  if (announce) {
+    for (const n of S.notes) {
+      const old = before.get(n.id);
+      if (old && n.reply && n.reply !== old.reply) toast(`${n.id} ${t('answered')}: ${n.reply}`);
+    }
+  }
+  renderNotes();
+  drawTimeline();
+}
+
+async function poll() {
+  try {
+    const st = await api('/api/state');
+    const prev = S.state;
+    S.state = st;
+    $('live').className = 'dot' + (st.error ? ' err' : '');
+    $('live').title = st.error || '';
+    if (st.error && st.error !== prev.error) toast(st.error, true);
+    if (st.boot !== prev.boot || st.media !== prev.media) {
+      S.cfg = await api('/api/config');
+      if (S.cfg.mode !== 'remotion') { S.player?.reload(S.cfg.media); toast(t('newBuild')); }
+    }
+    if (st.bundle !== prev.bundle && st.bundle) { await mountPlayer(); toast(t('newBuild')); }
+    if (st.props !== prev.props && S.cfg.mode === 'remotion' && S.player?.setProps) {
+      S.player.setProps(await api('/api/props'));
+      toast(t('reloaded'));
+    }
+    if (st.cues !== prev.cues) await loadCues();
+    if (st.audio !== prev.audio) await loadPeaks();
+    if (st.notes !== prev.notes) await loadNotes(true);
+  } catch { /* server restarting */ }
+  setTimeout(poll, 1500);
+}
+
+// ------------------------------------------------------------------------------------------------ cue helpers
+const cueAt = (s) => S.cues.find((c) => s >= c.start && s < c.end) || null;
+function cueIndexBefore(s) {
+  let i = -1;
+  S.cues.forEach((c, k) => { if (c.start <= s + 1e-3) i = k; });
+  return i;
+}
+
+// ------------------------------------------------------------------------------------------------ notes ui
+function openComposer(note = null) {
+  const p = S.player;
+  if (!p) return;
+  p.pause();
+  const sel = S.sel;
+  const t0 = note ? note.t : sel ? sel[0] : p.time();
+  const t1 = note ? note.t2 : sel ? sel[1] : null;
+  const cue = note ? S.cues.find((c) => c.id === note.cue) : cueAt(t0);
+  S.composing = {t: t0, t2: t1, cue: cue?.id || null, id: note?.id || null};
+  $('composer').hidden = false;
+  $('composer-at').textContent = t1 != null ? `${t('newRange')} ${fmt(t0)} – ${fmt(t1)}` : `${t('newNote')} ${fmt(t0)}`;
+  $('composer-cue').textContent = cue ? `“${cue.text}”` : '';
+  $('note-text').value = note?.text || '';
+  $('note-text').placeholder = t('placeholder');
+  const sg = $('note-suggest');
+  sg.hidden = !cue;
+  sg.value = note?.suggest || '';
+  sg.placeholder = cue ? `${t('suggest')}` : '';
+  switchTab('notes');
+  $('note-text').focus();
+}
+function closeComposer() {
+  S.composing = null;
+  $('composer').hidden = true;
+  document.activeElement?.blur();
+}
+async function saveComposer() {
+  const c = S.composing;
+  const text = $('note-text').value.trim(), suggest = $('note-suggest').hidden ? '' : $('note-suggest').value.trim();
+  if (!text && !suggest) { closeComposer(); return; }
+  try {
+    if (c.id) await api(`/api/notes/${c.id}`, {method: 'PATCH', body: {text, suggest}});
+    else await api('/api/notes', {method: 'POST', body: {t: c.t, t2: c.t2, text, suggest, cue: c.cue}});
+    closeComposer();
+    S.sel = null;
+    await loadNotes();
+  } catch (e) { toast(`${t('error')}: ${e.message}`, true); }
+}
+async function setStatus(n, status) {
+  try { await api(`/api/notes/${n.id}`, {method: 'PATCH', body: {status}}); await loadNotes(); }
+  catch (e) { toast(`${t('error')}: ${e.message}`, true); }
+}
+async function deleteNote(n) {
+  if (!confirm(`${t('confirmDelete')} ${n.id}?`)) return;
+  try { await api(`/api/notes/${n.id}`, {method: 'DELETE'}); await loadNotes(); }
+  catch (e) { toast(`${t('error')}: ${e.message}`, true); }
+}
+
+function renderFilters() {
+  const box = $('filters');
+  box.textContent = '';
+  for (const f of ['all', 'open', 'doing', 'done', 'checked']) {
+    const n = f === 'all' ? S.notes.length : S.notes.filter((x) => x.status === f).length;
+    const b = el('button', S.filter === f ? 'on' : '', `${t(f)} ${n}`);
+    b.onclick = () => { S.filter = f; renderNotes(); };
+    box.append(b);
+  }
+}
+function renderNotes() {
+  renderFilters();
+  const open = S.notes.filter((n) => n.status === 'open' || n.status === 'doing').length;
+  $('opencount').textContent = open || '';
+  const list = $('notes');
+  list.textContent = '';
+  const shown = S.notes.filter((n) => (S.filter === 'all' || n.status === S.filter)
+    && (matches(n.text) || matches(n.reply) || matches(n.suggest)));
+  if (!shown.length) { list.append(el('div', 'empty', t('noNotes'))); return; }
+  for (const n of shown) {
+    const card = el('div', `note s-${n.status}`);
+    card.dataset.id = n.id;
+    const head = el('div', 'note-head');
+    const tc = el('button', 'tc', n.t2 != null ? `${fmt(n.t)} – ${fmt(n.t2)}` : fmt(n.t));
+    tc.onclick = () => { S.player?.seek(n.t); if (n.t2 != null) S.sel = [n.t, n.t2]; drawTimeline(); };
+    head.append(tc, el('span', null, n.id));
+    if (n.author && n.author !== 'reviewer') head.append(el('span', null, n.author));
+    head.append(el('span', `pill ${n.status}`, t(n.status)));
+    card.append(head);
+    const body = el('div', 'note-text');
+    highlight(body, n.text || '', S.search);
+    card.append(body);
+    if (n.suggest) {
+      const sg = el('div', 'note-suggest');
+      sg.append(`${t('suggestLabel')}: `);
+      highlight(sg, n.suggest, S.search);
+      card.append(sg);
+    }
+    if (n.reply) {
+      const r = el('div', 'note-reply');
+      r.append('↳ ');
+      highlight(r, n.reply, S.search);
+      card.append(r);
+    }
+    const acts = el('div', 'note-actions');
+    const btn = (label, fn, cls = '') => { const b = el('button', cls, label); b.onclick = fn; acts.append(b); };
+    if (n.status === 'done') btn(t('markChecked'), () => setStatus(n, 'checked'));
+    if (n.status === 'done' || n.status === 'checked') btn(t('reopen'), () => setStatus(n, 'open'));
+    btn(t('edit'), () => openComposer(n));
+    btn(t('delete'), () => deleteNote(n), 'danger');
+    card.append(acts);
+    list.append(card);
+  }
+  markHere();
+}
+
+function renderCues() {
+  const list = $('cues');
+  list.textContent = '';
+  if (!S.cues.length) { list.append(el('div', 'empty', t('noCues'))); return; }
+  S.cues.forEach((c, i) => {
+    if (!matches(c.text)) return;
+    const row = el('div', 'cue');
+    row.dataset.i = i;
+    const r = S.rows[i];
+    const rate = el('span', 'rate', r.skip ? '—' : fmtRate(r.rate));
+    rate.style.color = RATE_COLORS[r.skip ? 'skip' : rateClass(r.rate, S.stats.median)];
+    const text = el('span');
+    highlight(text, c.text, S.search);
+    row.append(el('span', 'tc', fmt(c.start)), text, rate);
+    row.onclick = () => S.player?.seek(c.start + 0.001);
+    list.append(row);
+  });
+}
+
+function renderStats() {
+  const box = $('stats');
+  box.textContent = '';
+  const unit = S.lang === 'zh' ? t('unitZh') : t('unitEn');
+  if (!S.cues.length) { box.append(el('div', 'empty', t('noCues'))); $('pacechip').textContent = ''; return; }
+  const st = S.stats;
+  $('pacechip').textContent = `${t('pace')} ${fmtRate(st.median)} ${unit}`;
+  const grid = el('div', 'stat-grid');
+  const stat = (v, label) => { const d = el('div', 'stat'); d.append(el('b', null, v), el('span', null, label)); grid.append(d); };
+  stat(fmtRate(st.median), `${t('median')} ${unit}`);
+  stat(fmtRate(st.net), `${t('net')} ${unit}`);
+  stat(st.net ? String(Math.round(st.net * 60)) : '—', `${t('perMin')}`);
+  stat(`${fmtRate(st.p10)}–${fmtRate(st.p90)}`, `p10–p90 ${unit}`);
+  box.append(grid);
+  const legend = el('div', 'legend');
+  for (const k of ['fast', 'quick', 'ok', 'slow', 'skip']) {
+    const n = S.rows.filter((r) => (r.skip ? 'skip' : rateClass(r.rate, st.median)) === k).length;
+    const s = el('span');
+    const sw = el('i');
+    sw.style.background = RATE_COLORS[k];
+    s.append(sw, `${t(k)} ${n}`);
+    legend.append(s);
+  }
+  box.append(legend);
+  if (S.sel) {
+    const w = windowRate(S.rows, S.sel[0], S.sel[1]);
+    box.append(el('h4', null, `${fmt(S.sel[0])} – ${fmt(S.sel[1])}`));
+    box.append(el('div', null, `${t('net')} ${fmtRate(w.net)} · ${t('gross')} ${fmtRate(w.gross)} ${unit}`));
+  }
+  const ranked = S.rows.map((r, i) => ({...r, i})).filter((r) => !r.skip).sort((a, b) => b.rate - a.rate);
+  const section = (title, rows) => {
+    if (!rows.length) return;
+    box.append(el('h4', null, title));
+    for (const r of rows) {
+      const d = el('div', 'cue');
+      const rate = el('span', 'rate', fmtRate(r.rate));
+      rate.style.color = RATE_COLORS[rateClass(r.rate, st.median)];
+      d.append(el('span', 'tc', fmt(r.start)), el('span', null, r.text), rate);
+      d.onclick = () => S.player?.seek(S.cues[r.i].start + 0.001);
+      box.append(d);
+    }
+  };
+  section(`${t('fast')} ↑`, ranked.slice(0, 5));
+  section(`${t('slow')} ↓`, ranked.slice(-5).reverse());
+}
+
+function switchTab(name) {
+  S.tab = name;
+  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === name);
+  for (const p of ['notes', 'cues', 'stats']) $(`pane-${p}`).hidden = p !== name;
+}
+
+// ------------------------------------------------------------------------------------------------ timeline
+const TL = {wave: [16, 84], cue: [88, 108], note: [112, 128]};
+function viewRange() {
+  const d = S.player?.duration() || S.peaks?.duration || 0;
+  if (!S.view || S.view[1] <= S.view[0] || S.view[1] > d + 1) S.view = [0, d];
+  return S.view;
+}
+function xOf(s, w) { const [a, b] = viewRange(); return ((s - a) / Math.max(1e-6, b - a)) * w; }
+function sOf(x, w) { const [a, b] = viewRange(); return a + (x / w) * (b - a); }
+
+function drawTimeline() {
+  const cv = $('tl'), dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  const col = (n) => css.getPropertyValue(n).trim();
+  const [a, b] = viewRange();
+  if (b <= a) return;
+  // ruler
+  g.fillStyle = col('--muted'); g.font = '10px system-ui'; g.textBaseline = 'top';
+  const span = b - a, steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+  const step = steps.find((s) => (s / span) * w >= 70) || 1200;
+  for (let s = Math.ceil(a / step) * step; s <= b; s += step) {
+    const x = xOf(s, w);
+    g.fillRect(x, 0, 1, 4);
+    g.fillText(fmt(s).replace(/\.0$/, ''), x + 3, 2);
+  }
+  // waveform
+  if (S.peaks?.peaks?.length) {
+    const {rate, peaks, clips} = S.peaks, [y0, y1] = TL.wave, mid = (y0 + y1) / 2, half = (y1 - y0) / 2;
+    g.fillStyle = col('--wave');
+    for (let x = 0; x < w; x++) {
+      const i0 = Math.floor(sOf(x, w) * rate), i1 = Math.max(i0 + 1, Math.floor(sOf(x + 1, w) * rate));
+      let m = 0;
+      for (let i = Math.max(0, i0); i < Math.min(peaks.length, i1); i++) if (peaks[i] > m) m = peaks[i];
+      const hh = Math.max(0.5, (m / 255) * half);
+      g.fillRect(x, mid - hh, 1, hh * 2);
+    }
+    g.fillStyle = col('--clip');
+    for (const c of clips || []) { const x = xOf(c / rate, w); if (x >= 0 && x <= w) g.fillRect(x, y0, 1, y1 - y0); }
+  }
+  // cues coloured by pace
+  const med = S.stats?.median;
+  S.rows.forEach((r, i) => {
+    const c = S.cues[i], x0 = xOf(c.start, w), x1 = xOf(c.end, w);
+    if (x1 < 0 || x0 > w) return;
+    g.fillStyle = RATE_COLORS[r.skip ? 'skip' : rateClass(r.rate, med)];
+    g.globalAlpha = 0.75;
+    g.fillRect(x0, TL.cue[0], Math.max(1, x1 - x0 - 1), TL.cue[1] - TL.cue[0]);
+    g.globalAlpha = 1;
+  });
+  // notes
+  for (const n of S.notes) {
+    const x0 = xOf(n.t, w), x1 = n.t2 != null ? xOf(n.t2, w) : x0;
+    if (x1 < -6 || x0 > w + 6) continue;
+    g.fillStyle = col(`--${n.status}`) || col('--open');
+    const [y0, y1] = TL.note;
+    if (n.t2 != null) { g.globalAlpha = 0.35; g.fillRect(x0, y0, Math.max(2, x1 - x0), y1 - y0); g.globalAlpha = 1; }
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + 6, y0 + 8); g.lineTo(x0, y1); g.lineTo(x0 - 6, y0 + 8); g.fill();
+  }
+  // selection and playhead
+  if (S.sel) {
+    g.fillStyle = col('--sel');
+    g.fillRect(xOf(S.sel[0], w), 0, xOf(S.sel[1], w) - xOf(S.sel[0], w), h);
+  }
+  const now = S.player?.time() ?? 0;
+  g.fillStyle = col('--head');
+  g.fillRect(Math.round(xOf(now, w)), 0, 1.5, h);
+}
+
+function timelineEvents() {
+  const box = $('timeline'), tip = $('tip');
+  let down = null;
+  const pos = (e) => { const r = box.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top, w: r.width}; };
+  const noteNear = (x, y, w) => (y >= TL.note[0] - 4 ? S.notes.find((n) => Math.abs(xOf(n.t, w) - x) < 7) : null);
+  box.addEventListener('pointerdown', (e) => {
+    const p = pos(e);
+    down = {x: p.x, s: sOf(p.x, p.w), moved: false};
+    box.setPointerCapture(e.pointerId);
+  });
+  box.addEventListener('pointermove', (e) => {
+    const p = pos(e), s = sOf(p.x, p.w);
+    const n = noteNear(p.x, p.y, p.w), c = cueAt(s);
+    tip.style.display = 'block';
+    tip.style.left = `${Math.min(p.x + 10, p.w - 160)}px`;
+    tip.textContent = n ? `${n.id}: ${n.text}` : `${fmt(s)}${c ? '  ' + c.text : ''}`;
+    if (down && Math.abs(p.x - down.x) > 3) {
+      down.moved = true;
+      S.sel = [Math.min(down.s, s), Math.max(down.s, s)].map((v) => Math.max(0, v));
+      updateSel();
+      drawTimeline();
+    }
+  });
+  box.addEventListener('pointerleave', () => (tip.style.display = 'none'));
+  box.addEventListener('pointerup', (e) => {
+    const p = pos(e);
+    if (down && !down.moved) {
+      const n = noteNear(p.x, p.y, p.w);
+      S.sel = null; updateSel();
+      S.player?.seek(n ? n.t : sOf(p.x, p.w));
+      if (n) { switchTab('notes'); document.querySelector(`.note[data-id="${n.id}"]`)?.scrollIntoView({block: 'nearest'}); }
+    }
+    down = null;
+    drawTimeline();
+  });
+  box.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const d = S.player?.duration() || 0, [a, b] = viewRange(), p = pos(e);
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      const shift = ((e.deltaX || e.deltaY) / p.w) * (b - a);
+      const na = Math.min(Math.max(0, a + shift), Math.max(0, d - (b - a)));
+      S.view = [na, na + (b - a)];
+    } else {
+      const at = sOf(p.x, p.w), k = e.deltaY > 0 ? 1.25 : 0.8;
+      const span = Math.min(d, Math.max(2, (b - a) * k));
+      let na = at - ((at - a) / (b - a)) * span;
+      na = Math.min(Math.max(0, na), Math.max(0, d - span));
+      S.view = [na, na + span];
+    }
+    drawTimeline();
+  }, {passive: false});
+  box.addEventListener('dblclick', () => { S.view = null; drawTimeline(); });
+  new ResizeObserver(drawTimeline).observe(box);
+}
+function updateSel() {
+  $('sel').textContent = S.sel ? `${fmt(S.sel[0])} – ${fmt(S.sel[1])} (${(S.sel[1] - S.sel[0]).toFixed(1)} s)` : '';
+  if (S.tab === 'stats') renderStats();
+}
+
+// ------------------------------------------------------------------------------------------------ frame loop
+let lastCue = -2, lastHere = '';
+function markHere() {
+  const now = S.player?.time() ?? 0;
+  const here = S.notes.filter((n) => now >= n.t - 0.5 && now <= (n.t2 ?? n.t) + 1.5).map((n) => n.id).join(',');
+  if (here === lastHere) return;
+  lastHere = here;
+  const ids = new Set(here.split(','));
+  for (const c of document.querySelectorAll('.note')) c.classList.toggle('here', ids.has(c.dataset.id));
+}
+function tick() {
+  const p = S.player;
+  if (p) {
+    const now = p.time(), d = p.duration();
+    $('now').textContent = fmt(now);
+    $('dur').textContent = fmt(d);
+    $('playbtn').textContent = p.playing() ? '❚❚' : '▶';
+    // loop the selection or the current line
+    if (S.loop && p.playing()) {
+      const span = S.sel || (() => { const c = cueAt(now - 0.05) || S.cues[cueIndexBefore(now)]; return c && [c.start, c.end]; })();
+      if (span && now >= span[1]) p.seek(span[0]);
+    }
+    // keep the playhead in view while playing
+    const [a, b] = viewRange();
+    if (p.playing() && (now > b || now < a) && b - a < d) { const span = b - a; S.view = [Math.max(0, Math.min(now - span * 0.1, d - span)), 0]; S.view[1] = S.view[0] + span; }
+    const ci = S.cues.indexOf(cueAt(now));
+    if (ci !== lastCue) {
+      lastCue = ci;
+      $('subtitle').textContent = ci >= 0 ? S.cues[ci].text : '';
+      if (p.prompter) {
+        const k = ci >= 0 ? ci : cueIndexBefore(now);
+        const [pv, cu, nx] = p.prompter.children;
+        pv.textContent = S.cues[k - (ci >= 0 ? 1 : 0)]?.text || '';
+        cu.textContent = ci >= 0 ? S.cues[ci].text : '';
+        nx.textContent = S.cues[(ci >= 0 ? ci : k) + 1]?.text || '';
+      }
+      for (const r of document.querySelectorAll('.cue.here')) r.classList.remove('here');
+      const row = document.querySelector(`#cues .cue[data-i="${ci}"]`);
+      if (row) { row.classList.add('here'); if (S.tab === 'cues' && p.playing()) row.scrollIntoView({block: 'nearest'}); }
+    }
+    markHere();
+    drawTimeline();
+  }
+  requestAnimationFrame(tick);
+}
+
+// ------------------------------------------------------------------------------------------------ keys
+function keys(e) {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  if (typing) {
+    if (e.target.closest('#composer')) {
+      if (e.key === 'Escape') { e.preventDefault(); closeComposer(); }
+      else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveComposer(); }
+    } else if (e.key === 'Escape') e.target.blur();
+    return;
+  }
+  const p = S.player;
+  if (!p) return;
+  const k = e.key;
+  if (k === ' ') { e.preventDefault(); p.playing() ? p.pause() : p.play(); }
+  else if (k === 'n' || k === 'N') { e.preventDefault(); openComposer(); }
+  else if (k === 'ArrowLeft' || k === 'ArrowRight') {
+    e.preventDefault();
+    p.seek(p.time() + (k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 5 : 1));
+  } else if (k === '[' || k === ']') {
+    // [ jumps to the start of the current line, or to the previous one when already at a start; ] to the next line
+    const now = p.time();
+    const c = k === '[' ? [...S.cues].reverse().find((x) => x.start < now - 0.3) : S.cues.find((x) => x.start > now + 0.01);
+    if (c) p.seek(c.start + 0.001);
+  } else if (k === 'l' || k === 'L') { S.loop = !S.loop; $('loopbtn').classList.toggle('on', S.loop); }
+  else if (k === '/') { e.preventDefault(); $('search').focus(); }
+  else if (k === '?') $('help').showModal();
+  else if (k === 'Escape') { S.sel = null; updateSel(); drawTimeline(); }
+}
+
+// ------------------------------------------------------------------------------------------------ static text
+function applyText() {
+  document.documentElement.lang = uiLang() === 'zh' ? 'zh-CN' : 'en';
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
+  $('search').placeholder = t('search');
+  $('langbtn').textContent = t('lang');
+  const tb = $('helptable');
+  tb.textContent = '';
+  for (const [key, what] of t('helpBody')) { const tr = el('tr'); tr.append(el('td', null, key), el('td', null, what)); tb.append(tr); }
+  if (S.cfg) { renderNotes(); renderCues(); renderStats(); }
+}
+
+// ------------------------------------------------------------------------------------------------ start
+async function main() {
+  applyText();
+  S.cfg = await api('/api/config');
+  S.state = await api('/api/state');
+  document.title = `${S.cfg.title} · CueCut`;
+  $('title').textContent = S.cfg.title;
+  $('medianame').textContent = S.cfg.mediaName || 'remotion';
+  await mountPlayer();
+  await Promise.all([loadCues(), loadPeaks(), loadNotes()]);
+  timelineEvents();
+  $('playbtn').onclick = () => (S.player?.playing() ? S.player.pause() : S.player?.play());
+  $('speed').onchange = () => S.player?.setRate(+$('speed').value);
+  $('loopbtn').onclick = () => { S.loop = !S.loop; $('loopbtn').classList.toggle('on', S.loop); };
+  $('langbtn').onclick = () => { toggleLang(); applyText(); };
+  $('helpbtn').onclick = () => $('help').showModal();
+  $('composer').onsubmit = (e) => { e.preventDefault(); saveComposer(); };
+  $('note-cancel').onclick = closeComposer;
+  for (const b of $('tabs').children) b.onclick = () => switchTab(b.dataset.tab);
+  $('search').addEventListener('input', () => { S.search = $('search').value.trim().toLowerCase(); renderNotes(); renderCues(); });
+  $('search').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const c = S.cues.find((x) => matches(x.text)) || S.notes.find((n) => matches(n.text));
+    if (c) S.player?.seek((c.start ?? c.t) + 0.001);
+  });
+  document.addEventListener('keydown', keys);
+  // Never play in the background: pause when the window loses focus or the tab is hidden; never resume by itself.
+  const away = () => { if (S.player?.playing()) { S.player.pause(); toast(t('paused')); } };
+  window.addEventListener('blur', away);
+  document.addEventListener('visibilitychange', () => document.hidden && away());
+  requestAnimationFrame(tick);
+  setTimeout(poll, 1500);
+}
+main().catch((e) => toast(`${t('error')}: ${e.message}`, true));

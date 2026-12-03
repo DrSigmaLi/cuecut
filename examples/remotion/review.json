@@ -1,0 +1,6 @@
+{
+  "title": "Remotion example",
+  "remotion": {"entry": "Review.tsx", "props": "props.json"},
+  "audio": "narration.wav",
+  "cues": "cut.srt"
+}
