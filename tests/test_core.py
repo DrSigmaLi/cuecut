@@ -331,9 +331,11 @@ class RootTest(unittest.TestCase):
         d = self.project / "review" / "en"
         (d / "review.json").write_text('{"root": "../..", "media": "audio/take.wav", "audio_offset": 3.2}',
                                        encoding="utf-8")
-        _, app = make_server(config.load(d), port=0)
+        srv, app = make_server(config.load(d), port=0)
+        srv.server_close()
         self.assertEqual(app.peaks_payload()["offset"], 3.2)
-        _, plain = make_server(config.load(self.project / "review" / "de"), port=0)
+        srv, plain = make_server(config.load(self.project / "review" / "de"), port=0)
+        srv.server_close()
         self.assertNotIn("offset", plain.peaks_payload())
 
     def test_root_must_be_a_parent(self):
@@ -346,6 +348,52 @@ class RootTest(unittest.TestCase):
         (d / "review.json").write_text('{"root": "../..", "media": "../outside.wav"}', encoding="utf-8")
         with self.assertRaises(config.ConfigError):
             config.load(d)
+
+
+class TextModeTest(unittest.TestCase):
+    """A script with no recording: cues only."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name).resolve()
+        (self.d / "script.md").write_text(
+            "# Episode 13\n\n## Opening\n\nWhy do we sneeze in bright light?\n- It runs in families.\n\n"
+            "## Middle\n\nOne more line here.\n", encoding="utf-8")
+        (self.d / "review.json").write_text('{"cues": "script.md"}', encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_markdown_lines_become_cues_with_sections_and_estimated_times(self):
+        cues = media.load_cues(self.d / "script.md")
+        self.assertEqual([c["text"] for c in cues],
+                         ["Why do we sneeze in bright light?", "It runs in families.", "One more line here."])
+        self.assertEqual([c.get("section") for c in cues], ["Opening", "Opening", "Middle"])
+        self.assertTrue(all(c["approx"] and c["end"] - c["start"] >= 1.0 for c in cues))
+        self.assertAlmostEqual(cues[1]["start"], cues[0]["end"] + 0.3, places=3)
+        self.assertGreater(cues[0]["end"] - cues[0]["start"], cues[1]["end"] - cues[1]["start"])  # a longer line lasts longer
+
+    def test_json_cues_without_times_are_estimated_and_timed_ones_are_kept(self):
+        (self.d / "a.json").write_text(json.dumps([{"id": "L3", "text": "一个平时好好的人，为什么会被提醒。", "section": "开场"},
+                                                    {"id": "L5", "text": "别吃蚕豆。"}], ensure_ascii=False), encoding="utf-8")
+        a = media.load_cues(self.d / "a.json")
+        self.assertEqual([(c["id"], c.get("section")) for c in a], [("L3", "开场"), ("L5", None)])
+        self.assertAlmostEqual(a[0]["end"], round(15 / 4.5, 3))  # 15 Han characters at the Chinese pace
+        (self.d / "b.json").write_text('[{"start": 2, "end": 3.5, "text": "timed"}]', encoding="utf-8")
+        b = media.load_cues(self.d / "b.json")
+        self.assertEqual((b[0]["start"], b[0]["end"], b[0].get("approx")), (2.0, 3.5, None))
+
+    def test_a_folder_with_cues_and_no_media_is_text_mode(self):
+        cfg = config.load(self.d)
+        self.assertIsNone(cfg.media)
+        srv, app = make_server(cfg, port=0)
+        srv.server_close()
+        self.assertEqual(app.mode(), "text")
+        self.assertEqual(app.config_payload()["media"], None)
+        self.assertEqual(len(app.cues_payload()), 3)
+        r = rounds.for_config(cfg)
+        self.assertTrue(r.state()["approve_allowed"])  # the script itself is what an approval names
+        self.assertEqual([f["path"] for f in r.approve()["approved"]["files"]], ["script.md"])
 
 
 class ConfigTest(unittest.TestCase):

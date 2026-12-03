@@ -111,6 +111,21 @@ once (a language version each, a video cut and its narration). `root` must be th
 parents; `state_dir` stays relative to the review folder. In Remotion mode `staticFile("audio/narration.wav")`
 resolves inside `root`, so a composition finds the project's assets where it expects them.
 
+## Text mode: a script before it is recorded
+
+A `review.json` that names `cues` and no `media` reviews a script that has no recording yet:
+
+```json
+{"title": "Episode 13, script v02", "cues": "script_v02.md"}
+```
+
+The page shows the whole text, one numbered line per cue, with Markdown headings as section titles. A silent clock
+walks through it at speaking pace, so **Space** reads along, a click on a line goes there, **N** leaves a note on the
+line under the playhead (with replacement text, when you want different words), and the round, the hub and
+`cuecut notes` work as they do for a cut. `cues` may be a `.txt` or `.md` file (one line per cue) or JSON cues without
+`start` and `end`; the times are then estimated from each line's length (about 4.5 characters or 2.6 words per
+second) and take no part in the pace colours. Approving the script records its sha256, as it does for a cut.
+
 ## Remotion mode
 
 ```json

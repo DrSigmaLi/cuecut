@@ -98,6 +98,8 @@ class App:
     def mode(self) -> str:
         if self.cfg.remotion:
             return "remotion"
+        if not self.cfg.media:
+            return "text"  # a script with no recording: cues only
         return "audio" if self.cfg.media.suffix.lower() in {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".opus"} \
             else "video"
 
@@ -122,7 +124,7 @@ class App:
         if not self.cfg.cues:
             return []
         try:
-            return media.load_cues(self.cfg.cues, self.cfg.cue_offset)
+            return media.load_cues(self.cfg.cues, self.cfg.cue_offset, self.cfg.lang)
         except (ValueError, KeyError, json.JSONDecodeError) as e:
             self.error = f"cues: {e}"
             return []

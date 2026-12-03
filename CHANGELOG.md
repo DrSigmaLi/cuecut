@@ -10,6 +10,10 @@
 - **`audio_offset` in `review.json`**: where in the cut the audio file starts. The waveform and its clipping marks
   are drawn that much later, so a Remotion composition whose narration begins after an intro lines up with them.
 - A long title is cut with an ellipsis in the header instead of squeezing the language and help buttons.
+- **Text mode.** A `review.json` with `cues` and no `media` reviews a script that has no recording yet: the page
+  shows the whole text with numbered lines and section headings, a silent clock walks through it at speaking pace,
+  and notes, rounds, the hub and the command line work as for a cut. `cues` may be a `.txt` or `.md` file, or JSON
+  cues without times; times are estimated from each line's length and marked `approx`. A cue may carry `section`.
 - **Dragging on the timeline moves the playhead**, as a progress bar does. Selecting a range, which a plain
   drag did before, is now Shift+drag.
 

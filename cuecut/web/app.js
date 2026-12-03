@@ -84,6 +84,57 @@ function mediaPlayer(host, cfg) {
   };
 }
 
+// Text mode: a script with no recording. The whole text is the picture; a silent clock walks through it at speaking
+// pace (the cue times the server estimated), so Space, the arrows, the loop and a note at the playhead work as with media.
+function textPlayer(host) {
+  host.classList.add('text');
+  const doc = el('div', 'doc');
+  host.append(doc);
+  let now = 0, playing = false, rate = 1, last = 0;
+  const dur = () => (S.cues.length ? S.cues[S.cues.length - 1].end + 0.5 : 0);
+  const step = (ts) => {
+    if (!playing) return;
+    now = Math.min(dur(), now + ((ts - last) / 1000) * rate);
+    last = ts;
+    if (now >= dur()) playing = false; else requestAnimationFrame(step);
+  };
+  const player = {
+    duration: dur,
+    time: () => now,
+    seek: (s) => { now = Math.max(0, Math.min(dur(), s)); },
+    play: () => { if (!playing && S.cues.length) { if (now >= dur()) now = 0; playing = true; last = performance.now(); requestAnimationFrame(step); } },
+    pause: () => { playing = false; },
+    playing: () => playing,
+    setRate: (r) => { rate = r; },
+    reload: () => {},
+    onReady: (fn) => setTimeout(fn, 0),
+    destroy: () => { playing = false; doc.remove(); host.classList.remove('text'); },
+    prompter: null,
+    doc,
+    render() {
+      doc.textContent = '';
+      let section = null;
+      S.cues.forEach((c, i) => {
+        if ((c.section || '') !== (section ?? '')) { section = c.section || ''; if (section) doc.append(el('h4', null, section)); }
+        const row = el('div', 'dline');
+        row.dataset.i = i;
+        row.append(el('span', 'n', String(i + 1)), el('span', 't', c.text));
+        row.onclick = () => { player.seek(c.start); };
+        doc.append(row);
+      });
+      player.mark();
+    },
+    mark() {  // lines that carry a note
+      for (const row of doc.querySelectorAll('.dline')) {
+        const c = S.cues[+row.dataset.i];
+        row.classList.toggle('noted', !!c && S.notes.some((n) => n.t >= c.start && n.t < c.end + 0.3 && n.status !== 'checked'));
+      }
+    },
+  };
+  player.render();
+  return player;
+}
+
 async function remotionPlayer(host, bundleId) {
   window.remotion_staticBase = '/files';  // staticFile('x') -> /files/x, served from the review folder (or its root)
   const mod = await import(`/_bundle/remotion.js?b=${bundleId}`);
@@ -107,6 +158,8 @@ async function mountPlayer() {
       toast(`${t('error')}: ${e.message}`, true);
       return;
     }
+  } else if (S.cfg.mode === 'text') {
+    S.player = textPlayer(host);
   } else {
     S.player = mediaPlayer(host, S.cfg);
   }
@@ -123,6 +176,7 @@ async function loadCues() {
   S.stats = rateStats(S.rows);
   renderCues();
   renderStats();
+  S.player?.render?.();  // text mode: the document is the cues
 }
 async function loadPeaks() {
   S.peaks = S.cfg.waveform ? await api('/api/peaks').catch(() => null) : null;
@@ -138,6 +192,7 @@ async function loadNotes(announce = false) {
     }
   }
   renderNotes();
+  S.player?.mark?.();
   drawTimeline();
 }
 
@@ -151,7 +206,7 @@ async function poll() {
     if (st.error && st.error !== prev.error) toast(st.error, true);
     if (st.boot !== prev.boot || st.media !== prev.media) {
       S.cfg = await api('/api/config');
-      if (S.cfg.mode !== 'remotion') { S.player?.reload(S.cfg.media); toast(t('newBuild')); }
+      if (S.cfg.mode === 'video' || S.cfg.mode === 'audio') { S.player?.reload(S.cfg.media); toast(t('newBuild')); }
     }
     if (st.bundle !== prev.bundle && st.bundle) { await mountPlayer(); toast(t('newBuild')); }
     if (st.props !== prev.props && S.cfg.mode === 'remotion' && S.player?.setProps) {
@@ -575,6 +630,11 @@ function tick() {
         pv.textContent = S.cues[k - (ci >= 0 ? 1 : 0)]?.text || '';
         cu.textContent = ci >= 0 ? S.cues[ci].text : '';
         nx.textContent = S.cues[(ci >= 0 ? ci : k) + 1]?.text || '';
+      }
+      if (p.doc) {
+        for (const r of p.doc.querySelectorAll('.dline.here')) r.classList.remove('here');
+        const line = p.doc.querySelector(`.dline[data-i="${ci >= 0 ? ci : cueIndexBefore(now)}"]`);
+        if (line) { line.classList.add('here'); line.scrollIntoView({block: 'nearest'}); }
       }
       for (const r of document.querySelectorAll('.cue.here')) r.classList.remove('here');
       const row = document.querySelector(`#cues .cue[data-i="${ci}"]`);

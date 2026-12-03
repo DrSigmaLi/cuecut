@@ -37,6 +37,15 @@ button.toggle.on { background: var(--accent); color: var(--accent-ink); border-c
 .prompter > div { text-align: center; min-height: 1.4em; }
 .subtitle { min-height: 1.6em; text-align: center; font-size: 17px; }
 .player.audio + .subtitle { display: none; }
+.player.text { background: var(--panel); align-items: flex-start; justify-content: center; overflow: auto; }
+.player.text + .subtitle { display: none; }
+.doc { width: 100%; max-width: 46em; padding: 18px 22px 40px; font-size: 17px; line-height: 1.75; }
+.doc h4 { margin: 22px 0 6px 46px; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .04em; }
+.dline { display: flex; gap: 12px; padding: 3px 8px; border-radius: 6px; cursor: pointer; border-left: 3px solid transparent; }
+.dline:hover { background: var(--panel2); }
+.dline .n { flex: none; width: 2.4em; text-align: right; color: var(--muted); font-size: 12px; line-height: 2.5; font-variant-numeric: tabular-nums; }
+.dline.here { background: var(--sel); border-left-color: var(--accent); }
+.dline.noted .n { color: var(--open); font-weight: 700; }
 .transport { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .play { width: 40px; height: 32px; padding: 0; font-size: 14px; }
 .clock { font-variant-numeric: tabular-nums; }

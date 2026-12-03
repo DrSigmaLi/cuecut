@@ -2,7 +2,11 @@
 
 Cues are read from SRT, WebVTT or JSON. JSON may be a list of cues or an object with a `cues`, `sentences` or
 `segments` list (Whisper's output works as is). A cue is {id, start, end, text}; `vstart`/`vend` (the voiced part
-inside the cue) and `approx` (times estimated, not aligned) are passed through when present.
+inside the cue), `approx` (times estimated, not aligned) and `section` (the heading it stands under) are passed through
+when present.
+
+A script with no recording yet (text mode) is cues without times: a .txt or .md file, one line per cue, or JSON cues
+with no `start`. `estimate_times` gives them times from their length at a speaking pace and marks them `approx`.
 
 Peaks are the waveform the page draws: for each 1/RATE s bucket, the largest absolute sample as 0..255, plus the
 indices of buckets that reach full scale (clipping). WAV files with integer PCM are read with the standard library;
@@ -59,8 +63,11 @@ def parse_json_cues(doc) -> list[dict]:
             raise ValueError("JSON cues need a list, or an object with a cues / sentences / segments list")
     out = []
     for i, c in enumerate(doc, 1):
-        cue = {"id": str(c.get("id", f"c{i:03d}")), "start": float(c["start"]), "end": float(c["end"]),
-               "text": str(c.get("text", "")).strip()}
+        timed = c.get("start") is not None and c.get("end") is not None
+        cue = {"id": str(c.get("id", f"c{i:03d}")), "start": float(c["start"]) if timed else None,
+               "end": float(c["end"]) if timed else None, "text": str(c.get("text", "")).strip()}
+        if c.get("section"):
+            cue["section"] = str(c["section"])
         for k in ("vstart", "vend"):
             if c.get(k) is not None:
                 cue[k] = float(c[k])
@@ -70,9 +77,51 @@ def parse_json_cues(doc) -> list[dict]:
     return out
 
 
-def load_cues(path: Path, offset: float = 0.0) -> list[dict]:
+def parse_text(text: str) -> list[dict]:
+    """A script as cues: one per non-empty line. A Markdown heading starts a section and is no cue itself; list and
+    quote markers are dropped. The cues carry no times."""
+    cues, section = [], ""
+    for line in text.replace("\ufeff", "").splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        if s.startswith("#"):
+            section = s.lstrip("#").strip()
+            continue
+        s = re.sub(r"^(?:[-*+>]\s+|\d+[.)]\s+)", "", s)
+        cue = {"id": f"c{len(cues) + 1:03d}", "start": None, "end": None, "text": s}
+        if section:
+            cue["section"] = section
+        cues.append(cue)
+    return cues
+
+
+PACE = {"zh": 4.5, "en": 2.6}  # characters, words per second: an unhurried narration
+_HAN = re.compile(r"[\u3400-\u9fff]")
+
+
+def estimate_times(cues: list[dict], lang: str | None = None) -> list[dict]:
+    """Times for cues that have none: each lasts its length at a speaking pace (at least 1 s), 0.3 s apart."""
+    if lang not in PACE:
+        lang = "zh" if any(_HAN.search(c["text"]) for c in cues) else "en"
+    t = 0.0
+    for c in cues:
+        n = len(_HAN.findall(c["text"])) + len(re.findall(r"[A-Za-z0-9]+", c["text"])) if lang == "zh" \
+            else len(c["text"].split())
+        c["start"] = round(t, 3)
+        c["end"] = round(t + max(1.0, n / PACE[lang]), 3)
+        c["approx"] = True
+        t = c["end"] + 0.3
+    return cues
+
+
+def load_cues(path: Path, offset: float = 0.0, lang: str | None = None) -> list[dict]:
     raw = path.read_text(encoding="utf-8-sig")
-    cues = parse_json_cues(json.loads(raw)) if path.suffix.lower() == ".json" else parse_srt_vtt(raw)
+    ext = path.suffix.lower()
+    cues = parse_json_cues(json.loads(raw)) if ext == ".json" else parse_text(raw) if ext in (".txt", ".md") \
+        else parse_srt_vtt(raw)
+    if any(c["start"] is None for c in cues):
+        estimate_times(cues, lang)
     if offset:
         for c in cues:
             for k in ("start", "end", "vstart", "vend"):

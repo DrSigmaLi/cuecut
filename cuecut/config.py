@@ -21,6 +21,10 @@ review.json (every key optional; paths are relative to the folder, or to `root` 
 With no review.json the folder's newest video (else audio) file is played and a subtitle file with the same stem is
 used for cues.
 
+Text mode: a review.json that names `cues` and neither `media` nor `remotion` reviews a script that has no recording
+yet. `cues` may then also be a .txt or .md file (one line per cue, a Markdown heading starting a section); cues without
+times get them from their length at a speaking pace.
+
 `root` is for a review folder kept inside a larger project: the page plays and serves the project's files, while the
 notes, the round and the configuration stay in the review folder. Several review folders (one per language version,
 say) can then share one project, each with its own notes. `root` must be the review folder or one of its parents.
@@ -34,6 +38,7 @@ from pathlib import Path
 VIDEO = {".mp4", ".webm", ".mov", ".m4v", ".mkv"}
 AUDIO = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".opus"}
 CUES = (".srt", ".vtt", ".cues.json")
+TEXT = {".txt", ".md"}  # a script as cues (text mode): one line per cue
 
 
 class ConfigError(ValueError):
@@ -111,7 +116,7 @@ def load(folder: str | Path, **over) -> Config:
         rem = Remotion(entry, props, nm)
 
     media = inside(root, doc["media"], "media") if doc.get("media") else None
-    if media is None and rem is None:
+    if media is None and rem is None and not doc.get("cues"):
         media = _newest(folder, VIDEO) or _newest(folder, AUDIO)
         if media is None:
             raise ConfigError(f"nothing to play in {folder}: add a video or audio file, or a review.json")
