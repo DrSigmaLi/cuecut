@@ -193,6 +193,8 @@ python -m unittest discover -s tests -v
 The page is plain ES modules in `cuecut/web/` with no build step; edit and reload. The Remotion adapter
 (`web/remotion_adapter.tsx`) is the only file that is bundled.
 
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 MIT

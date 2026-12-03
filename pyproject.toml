@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "getcuecut"
-version = "0.0.1"
+version = "0.0.2"
 description = "Timestamped review notes on a video or audio cut: a reviewer marks moments in the browser, an agent answers them from the command line."
 readme = "README.md"
 license = "MIT"
@@ -25,6 +25,7 @@ cuecut = "cuecut.cli:main"
 [project.urls]
 Homepage = "https://github.com/DrSigmaLi/cuecut"
 Issues = "https://github.com/DrSigmaLi/cuecut/issues"
+Changelog = "https://github.com/DrSigmaLi/cuecut/blob/main/CHANGELOG.md"
 
 [tool.setuptools]
 packages = ["cuecut"]
