@@ -9,6 +9,7 @@
   and no `review.json` under `root` is served.
 - **`audio_offset` in `review.json`**: where in the cut the audio file starts. The waveform and its clipping marks
   are drawn that much later, so a Remotion composition whose narration begins after an intro lines up with them.
+- A long title is cut with an ellipsis in the header instead of squeezing the language and help buttons.
 
 ## 0.0.2 (2026-12-03)
 

@@ -18,11 +18,12 @@ button.toggle.on { background: var(--accent); color: var(--accent-ink); border-c
 
 .bar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .bar .title { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 1 1 auto; overflow: hidden; white-space: nowrap; }
-.bar .title .muted { overflow: hidden; text-overflow: ellipsis; }
+.bar .title strong { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 3em; }
+.bar .title .muted { overflow: hidden; text-overflow: ellipsis; flex: 0 2 auto; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--checked); align-self: center; flex: none; }
 .dot.err { background: var(--danger); }
 #search { flex: 0 1 300px; min-width: 120px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
-.bar-right { display: flex; gap: 8px; align-items: center; }
+.bar-right { display: flex; gap: 8px; align-items: center; flex: none; white-space: nowrap; }
 .pace-chip { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .desk { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 0; }
