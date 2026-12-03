@@ -17,7 +17,7 @@ new render, the reply and the status by itself, without a reload.
   JSON subtitle file. No render step, no upload; everything stays on your machine.
 - **Or a live Remotion composition.** Give it your Remotion component and its props; the page plays the real
   template in `@remotion/player` and rebuilds or reloads when you edit the code or the props.
-- **Notes at the exact moment**, as a point or a range (drag on the timeline), optionally with replacement text for
+- **Notes at the exact moment**, as a point or a range (Shift+drag on the timeline), optionally with replacement text for
   the subtitle line under the playhead. Statuses: `open → doing → done → checked`.
 - **Made for agents.** `notes.json` is the state, `events.log` is a feed to tail, and `cuecut notes` lists,
   starts, answers and closes notes with file locking, so the page and an agent can write at the same time.
@@ -227,7 +227,7 @@ next visit. The register is `~/.cuecut/hub.json` (`CUECUT_HOME` overrides the fo
 | L | loop the current line or the selection |
 | / | search lines and notes |
 | Esc | close the note box, clear the selection |
-| drag on the timeline | select a range; wheel zooms, Shift+wheel pans, double-click resets |
+| drag on the timeline | move the playhead; Shift+drag selects a range; wheel zooms, Shift+wheel pans, double-click resets |
 
 ## Other devices
 

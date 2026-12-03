@@ -16,7 +16,7 @@ const STR = {
     help: 'Keys', helpBody: [
       ['Space', 'play / pause'], ['N', 'note at the playhead (or on the selection)'], ['← →', '1 s  (Shift: 5 s)'],
       ['[  ]', 'previous / next line'], ['L', 'loop the current line or the selection'], ['/', 'search'],
-      ['Esc', 'close / clear selection'], ['Drag on the timeline', 'select a range'],
+      ['Esc', 'close / clear selection'], ['Drag on the timeline', 'move the playhead'], ['Shift + drag', 'select a range'],
     ],
     lang: '中文', paused: 'Paused: the window lost focus', error: 'Error', suggestLabel: 'suggest', from: 'from',
     filesWatched: 'The page reloads by itself when the media, subtitles or notes change on disk.',
@@ -44,7 +44,7 @@ const STR = {
     help: '快捷键', helpBody: [
       ['空格', '播放 / 暂停'], ['N', '在播放位置（或选区）添加标注'], ['← →', '1 秒（Shift：5 秒）'],
       ['[  ]', '上一句 / 下一句'], ['L', '循环当前句或选区'], ['/', '搜索'],
-      ['Esc', '关闭 / 清除选区'], ['在时间轴上拖动', '选择区间'],
+      ['Esc', '关闭 / 清除选区'], ['在时间轴上拖动', '移动播放位置'], ['Shift + 拖动', '选择区间'],
     ],
     lang: 'English', paused: '窗口失去焦点，已暂停', error: '错误', suggestLabel: '改为', from: '原文',
     filesWatched: '媒体、字幕或标注在磁盘上改变时，页面会自动重新载入。',

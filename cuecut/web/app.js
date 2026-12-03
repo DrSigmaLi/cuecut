@@ -480,9 +480,11 @@ function timelineEvents() {
   let down = null;
   const pos = (e) => { const r = box.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top, w: r.width}; };
   const noteNear = (x, y, w) => (y >= TL.note[0] - 4 ? S.notes.find((n) => Math.abs(xOf(n.t, w) - x) < 7) : null);
+  // A plain drag moves the playhead, as a progress bar does; Shift+drag selects a range (for a note or a loop).
+  const scrub = (p) => { const d = S.player?.duration() || 0; S.player?.seek(Math.min(Math.max(0, sOf(p.x, p.w)), d)); };
   box.addEventListener('pointerdown', (e) => {
     const p = pos(e);
-    down = {x: p.x, s: sOf(p.x, p.w), moved: false};
+    down = {x: p.x, s: sOf(p.x, p.w), moved: false, range: e.shiftKey};
     box.setPointerCapture(e.pointerId);
   });
   box.addEventListener('pointermove', (e) => {
@@ -491,10 +493,14 @@ function timelineEvents() {
     tip.style.display = 'block';
     tip.style.left = `${Math.min(p.x + 10, p.w - 160)}px`;
     tip.textContent = n ? `${n.id}: ${n.text}` : `${fmt(s)}${c ? '  ' + c.text : ''}`;
-    if (down && Math.abs(p.x - down.x) > 3) {
+    if (down && (down.moved || Math.abs(p.x - down.x) > 3)) {
       down.moved = true;
-      S.sel = [Math.min(down.s, s), Math.max(down.s, s)].map((v) => Math.max(0, v));
-      updateSel();
+      if (down.range) {
+        S.sel = [Math.min(down.s, s), Math.max(down.s, s)].map((v) => Math.max(0, v));
+        updateSel();
+      } else {
+        scrub(p);
+      }
       drawTimeline();
     }
   });
