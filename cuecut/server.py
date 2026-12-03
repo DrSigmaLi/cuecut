@@ -12,6 +12,10 @@ Routes
   /api/props           the Remotion input props
   /api/notes           GET list, POST create {t, t2?, text, suggest?, cue?, category?}
   /api/notes/<id>      PATCH {status|text|suggest|reply|category|t|t2}, DELETE
+  /api/round           GET whose move it is and whether the cut is approved (rounds.py);
+                       POST {"action": "handback" | "approve" | "reopen"}, the reviewer's steps. The page sends the
+                       header X-CueCut-Reviewer with it; a request without the header is refused. That is a tripwire
+                       against an agent's stray request, not a lock: approving is the reviewer's by agreement
   /files/<path>        a file of the review folder, with Range support (the state folder is not served)
 
 Writes only to the state folder (notes.json, events.log, the bundle).
@@ -28,12 +32,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import lan_gate, media
+from . import lan_gate, media, rounds
 from .config import Config
 from .notes import NoteError, NoteStore
 
 WEB = Path(__file__).resolve().parent / "web"
 PROBE_HEADER = "X-CueCut-Probe"  # the hub's liveness probe; it does not count as activity
+REVIEWER_HEADER = "X-CueCut-Reviewer"  # set by the page on the reviewer's own steps (hand back, approve)
 TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
          ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".wav": "audio/wav", ".mp3": "audio/mpeg",
          ".m4a": "audio/mp4", ".flac": "audio/flac", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".aac": "audio/aac",
@@ -54,6 +59,7 @@ class App:
     def __init__(self, cfg: Config, lan_token: str | None = None, idle_exit: int = 0):
         self.cfg = cfg
         self.store = NoteStore(cfg.state_dir, cfg.title)
+        self.rounds = rounds.for_config(cfg, self.store)
         self.lan_token = lan_token
         self.idle_exit = idle_exit
         self.last_request = time.monotonic()
@@ -109,7 +115,7 @@ class App:
         c = self.cfg
         return {"boot": self.boot, "media": _stamp(c.media), "audio": _stamp(c.audio), "cues": _stamp(c.cues),
                 "props": _stamp(c.remotion.props) if c.remotion else 0, "bundle": self.bundle_id,
-                "notes": self.store.version(), "error": self.error}
+                "notes": self.store.version(), "round": self.rounds.version(), "error": self.error}
 
     def cues_payload(self) -> list:
         if not self.cfg.cues:
@@ -244,6 +250,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/notes":
             status = parse_qs(url.query).get("status", [None])[0]
             return self.send_json({"title": app.cfg.title, "notes": app.store.list(status)}, head=head)
+        if path == "/api/round":
+            return self.send_json(app.rounds.state(), head=head)
         if path.startswith("/files/"):
             p = self.safe_path(app.cfg.folder, path[len("/files/"):])
             if p is None or p.is_relative_to(app.cfg.state_dir) or p.name == "review.json":
@@ -255,6 +263,8 @@ class Handler(BaseHTTPRequestHandler):
         if not lan_gate.admit(self, self.app.lan_token):
             return
         self._touch()
+        if urlparse(self.path).path == "/api/round":
+            return self._post_round()
         if urlparse(self.path).path != "/api/notes":
             return self.send_json({"error": "not found"}, 404)
         try:
@@ -265,6 +275,26 @@ class Handler(BaseHTTPRequestHandler):
         except NoteError as e:
             return self.send_json({"error": str(e)}, 400)
         self.send_json(n, 201)
+
+    def _post_round(self):
+        r = self.app.rounds
+        try:
+            action = self.read_json().get("action")
+            if not self.headers.get(REVIEWER_HEADER):
+                return self.send_json({"error": "handing back and approving are done on the page, by the reviewer; "
+                                                f"the request lacks {REVIEWER_HEADER}"}, 403)
+            if action == "handback":
+                state, made = r.handback()
+                return self.send_json(state, 201 if made else 200)
+            if action == "approve":
+                return self.send_json(r.approve(), 201)
+            if action == "reopen":
+                return self.send_json(r.reopen())
+        except NoteError as e:
+            return self.send_json({"error": str(e)}, 400)
+        except rounds.RoundError as e:
+            return self.send_json({"error": str(e)}, 409)
+        self.send_json({"error": "action must be handback, approve or reopen"}, 400)
 
     def _note_id(self):
         m = re.fullmatch(r"/api/notes/(n\d+)", urlparse(self.path).path)

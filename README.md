@@ -5,7 +5,7 @@ answers them from the command line; the page updates live.**
 
 [中文说明](README.zh-CN.md)
 
-![CueCut: a video with its waveform, pace-coloured subtitle lines, note markers, and the notes panel with an answered note](docs/screenshot.jpg)
+![CueCut: a video with its waveform, pace-coloured subtitle lines, note markers, the notes panel with answered notes, and the round bar with the Hand back and Approve buttons](docs/screenshot.jpg)
 
 CueCut was built for a small video channel where every cut is edited by an AI coding agent and reviewed by a
 human. Writing "at about 1:20 the music is too loud" in chat loses the moment; CueCut keeps it. The reviewer
@@ -21,6 +21,9 @@ new render, the reply and the status by itself, without a reload.
   the subtitle line under the playhead. Statuses: `open → doing → done → checked`.
 - **Made for agents.** `notes.json` is the state, `events.log` is a feed to tail, and `cuecut notes` lists,
   starts, answers and closes notes with file locking, so the page and an agent can write at the same time.
+- **Rounds instead of chat messages.** The reviewer presses *Hand back* when the marking is done and *Approve this
+  cut* when nothing is left. `cuecut notes <folder> wait` on the agent's side returns at that moment, so nobody has
+  to tell the agent that the notes are in, and the page and the hub always show whose move it is.
 - **Waveform with clipping marks**, subtitle lines coloured by speech rate (words or characters per second against
   the cut's own median), search over lines and notes, loop a line or a selection, 0.5–2× speed.
 - **Hub.** One always-on page lists every folder you submitted with its open and done counts, and starts each page's
@@ -75,7 +78,7 @@ same stem (`cut.srt`, `cut.vtt`, `cut.cues.json`) supplies the lines. A `review.
 | `cues` | subtitle lines: SRT, WebVTT, or JSON (a list of `{start, end, text}`, or an object with `cues` / `sentences` / `segments`, so Whisper output works as is) |
 | `cue_offset` | seconds added to every cue (narration that starts after an intro) |
 | `lang` | `en` counts words per second, `zh` characters per second; guessed from the text when absent |
-| `state_dir` | where `notes.json`, `events.log` and the Remotion bundle go (default `.review`) |
+| `state_dir` | where `notes.json`, `round.json`, `events.log` and the Remotion bundle go (default `.review`) |
 | `remotion` | see below |
 
 Every path must stay inside the folder. The server writes only to `state_dir`, and never serves `state_dir` or
@@ -139,12 +142,42 @@ A note in `.review/notes.json`:
 | `cuecut notes <folder> status <id> <status>` | set any status |
 | `cuecut notes <folder> add <seconds> "<text>"` | a note from the agent's side (a question, a known issue) |
 | `cuecut notes <folder> tail [-f]` | print the event log, and keep following it with `-f` |
+| `cuecut notes <folder> wait [--timeout S]` | block until the reviewer hands the round back or approves the cut, then print the open notes |
+| `cuecut notes <folder> ready ["<message>"]` | return the turn to the reviewer, with one line on what changed |
+| `cuecut notes <folder> round [--json]` | whose move it is, and whether the cut is approved |
 
-A typical instruction to a coding agent: *"Run `cuecut notes ./ep12 tail -f`. For every NEW note, mark it
-doing, fix the cut, re-render to the same file, then reply with what you changed and mark it done. Never mark a note
-checked; that is the reviewer's."*
+The HTTP API is the same store: `GET/POST /api/notes`, `PATCH/DELETE /api/notes/<id>`, `GET/POST /api/round`.
 
-The HTTP API is the same store: `GET/POST /api/notes`, `PATCH/DELETE /api/notes/<id>`.
+## Rounds: whose move it is
+
+Notes say what should change; the round says who acts next. At the foot of the notes panel the page shows the round
+and two buttons.
+
+1. The reviewer marks the cut and presses **Hand back**. `events.log` gets `HANDBACK r1 open=3`.
+2. The agent was waiting in `cuecut notes <folder> wait`. The command returns, prints the open notes, and the page
+   shows that the agent picked the round up. A hand-back is given to `wait` once; a note added afterwards lets the
+   reviewer hand back again.
+3. The agent fixes the cut, answers the notes, and runs `cuecut notes <folder> ready "v04 rendered"`. The page shows
+   round 2, the reviewer's move, with that line; the hub lists the folder under **Needs you**.
+4. When no note is open, the reviewer presses **Approve this cut**. The approval records the sha256 of every file
+   the page plays, so it names one exact cut: if a file changes afterwards, the approval no longer counts and the
+   turn is the reviewer's again. `wait` returns `APPROVED`, which is where an agent stops.
+
+```
+2026-12-03T14:02:10 HANDBACK r1 open=3
+2026-12-03T14:02:11 PICKUP r1
+2026-12-03T14:20:45 READY r2 "v04 rendered"
+2026-12-03T14:31:02 APPROVED r2 cut=1a2b3c4d5e6f files=2
+```
+
+A typical instruction to a coding agent: *"Run `cuecut notes ./ep12 wait`. When it returns HANDBACK, work through
+the notes it lists: mark each doing, fix the cut, re-render to the same file, reply with what you changed and mark
+it done. Then run `cuecut notes ./ep12 ready "<what changed>"` and wait again. Stop when it returns APPROVED. Never
+mark a note checked, and never approve; those are the reviewer's."*
+
+Handing back and approving exist on the page and in the HTTP API, not in the command line. The page sends the
+header `X-CueCut-Reviewer` with them and the server refuses the request without it: a tripwire against an agent's
+stray request, not a lock.
 
 ## Hub
 
@@ -153,7 +186,8 @@ cuecut hub                                  # http://127.0.0.1:8700/
 cuecut submit ./ep12 --title "EP12 rough cut v03" --ready
 ```
 
-The hub lists each submitted folder, marked *ready* or *in progress*, with its note counts. **Open** starts
+The hub lists each submitted folder, marked *ready* or *in progress*, with its note counts and whose move it is.
+Folders that wait for the reviewer come first under **Needs you**, then the ones with the agent. **Open** starts
 `cuecut serve` on a free port from `--pool` (default 8701–8799) if none is running, and redirects to it. Page
 servers started by the hub exit after `--idle-exit` seconds without a request (default 3 h) and start again on the
 next visit. The register is `~/.cuecut/hub.json` (`CUECUT_HOME` overrides the folder).
@@ -192,6 +226,8 @@ python -m unittest discover -s tests -v
 
 The page is plain ES modules in `cuecut/web/` with no build step; edit and reload. The Remotion adapter
 (`web/remotion_adapter.tsx`) is the only file that is bundled.
+
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

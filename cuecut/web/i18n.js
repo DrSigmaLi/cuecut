@@ -20,6 +20,14 @@ const STR = {
     ],
     lang: '中文', paused: 'Paused: the window lost focus', error: 'Error', suggestLabel: 'suggest', from: 'from',
     filesWatched: 'The page reloads by itself when the media, subtitles or notes change on disk.',
+    roundN: 'Round {n}', yourMove: 'your move', toCheck: '{n} to check',
+    handBack: 'Hand back to the agent', handBackN: 'Hand back {n} to the agent', handBackAgain: 'Hand back again (+{n})',
+    handedBackBtn: 'Handed back', handedBack: 'handed back {t}, waiting for the agent',
+    pickedUp: 'the agent picked it up {t}', approve: 'Approve this cut', approveBlocked: '{n} still open',
+    approvedAt: 'approved {t} · cut {c}', withdraw: 'Withdraw approval',
+    confirmApprove: 'Approve this cut?\nThis records exactly the files the page plays now.',
+    earlier: 'An earlier cut was approved; the files changed since.', agentSays: 'Agent',
+    handedToast: 'Handed back', approvedToast: 'Approved', reopenedToast: 'Approval withdrawn',
   },
   zh: {
     notes: '标注', cues: '台词', stats: '语速', search: '搜索台词和标注（/）',
@@ -40,6 +48,14 @@ const STR = {
     ],
     lang: 'English', paused: '窗口失去焦点，已暂停', error: '错误', suggestLabel: '改为', from: '原文',
     filesWatched: '媒体、字幕或标注在磁盘上改变时，页面会自动重新载入。',
+    roundN: '第 {n} 轮', yourMove: '轮到你', toCheck: '{n} 条待确认',
+    handBack: '交回给 agent', handBackN: '本轮标完 · 交回 {n} 条', handBackAgain: '再次交回（+{n}）',
+    handedBackBtn: '已交回', handedBack: '{t} 已交回，等 agent 接手',
+    pickedUp: '{t} agent 已接手', approve: '通过这一版', approveBlocked: '还有 {n} 条未关闭',
+    approvedAt: '{t} 已通过 · 版本 {c}', withdraw: '撤回通过',
+    confirmApprove: '确认通过这一版？\n会记录页面现在播放的这些文件。',
+    earlier: '之前通过的是更早的一版，文件之后变过。', agentSays: 'Agent',
+    handedToast: '已交回', approvedToast: '已通过', reopenedToast: '已撤回',
   },
 };
 
@@ -49,6 +65,7 @@ if (!STR[current]) current = 'en';
 
 export const lang = () => current;
 export const t = (k) => STR[current][k] ?? STR.en[k] ?? k;
+export const tf = (k, vars) => String(t(k)).replace(/\{(\w+)\}/g, (_, x) => vars[x] ?? '');
 export function toggleLang() {
   current = current === 'en' ? 'zh' : 'en';
   try { localStorage.setItem('cuecut-lang', current); } catch { /* storage blocked */ }

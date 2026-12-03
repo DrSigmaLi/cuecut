@@ -8,11 +8,16 @@
 <style>
   body { display: block; }
   .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
+  .group { margin: 18px 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .group.you { color: var(--open); }
   .row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 8px 0; }
+  .row.you { border-color: var(--open); }
   .row h3 { margin: 0 0 2px; font-size: 15px; }
   .row .meta { color: var(--muted); font-size: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .row .turn { font-size: 13px; margin: 3px 0; }
   .badge { border-radius: 9px; padding: 0 7px; font-size: 11px; color: #000; }
   .b-ready { background: var(--checked); } .b-wip { background: var(--muted); } .b-run { background: var(--accent); }
+  .b-you { background: var(--open); } .b-agent { background: var(--doing); } .b-ok { background: var(--checked); }
   .acts { display: flex; gap: 6px; }
   a.primary { background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 4px 12px; text-decoration: none; font-weight: 600; }
   .counts span { margin-right: 8px; }
@@ -26,12 +31,62 @@
 import {lang, toggleLang} from '/_desk/i18n.js';
 const L = {
   en: {sub: 'every submitted review folder', open: 'Open', remove: 'Remove', ready: 'ready', wip: 'in progress', running: 'running',
-       missing: 'folder missing', empty: 'Nothing submitted yet. Run: cuecut submit <folder> --ready', o: 'open', d: 'doing', n: 'done', c: 'checked', confirm: 'Remove from the hub? (notes stay in the folder)'},
+       missing: 'folder missing', empty: 'Nothing submitted yet. Run: cuecut submit <folder> --ready', o: 'open', d: 'doing', n: 'done', c: 'checked', confirm: 'Remove from the hub? (notes stay in the folder)',
+       gYou: 'Needs you', gAgent: 'With the agent', gRest: 'Everything else', round: 'round',
+       you: 'your move', agentWait: 'handed back {t}, not picked up yet', agentTook: 'handed back {t}, picked up {u}',
+       added: '{n} note(s) added since the hand-back', approved: 'approved {t}', toCheck: '{n} to check', says: 'agent'},
   zh: {sub: '所有提交的审阅文件夹', open: '打开', remove: '移除', ready: '可审', wip: '制作中', running: '运行中',
-       missing: '文件夹不存在', empty: '还没有提交。运行：cuecut submit <folder> --ready', o: '待处理', d: '处理中', n: '已处理', c: '已确认', confirm: '从列表移除？（标注仍留在文件夹里）'},
+       missing: '文件夹不存在', empty: '还没有提交。运行：cuecut submit <folder> --ready', o: '待处理', d: '处理中', n: '已处理', c: '已确认', confirm: '从列表移除？（标注仍留在文件夹里）',
+       gYou: '待你处理', gAgent: '在 agent 手里', gRest: '其他', round: '第 {n} 轮',
+       you: '轮到你', agentWait: '{t} 已交回，agent 还没接手', agentTook: '{t} 已交回，{u} agent 已接手',
+       added: '交回之后又加了 {n} 条标注', approved: '{t} 已通过', toCheck: '{n} 条待确认', says: 'agent'},
 };
-const t = (k) => L[lang()][k];
+const t = (k, v = {}) => L[lang()][k].replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const clock = (s) => (s || '').slice(11, 16);
+function turnLine(p) {
+  const r = p.round;
+  if (!r) return null;
+  const line = el('div', 'turn');
+  const roundText = lang() === 'zh' ? t('round', {n: r.round}) : `${t('round')} ${r.round}`;
+  if (r.turn === 'agent') {
+    line.append(el('span', 'badge b-agent', roundText), ' ',
+      r.taken ? t('agentTook', {t: clock(r.handed_back), u: clock(r.taken)}) : t('agentWait', {t: clock(r.handed_back)}));
+    if (r.added) line.append(' · ', t('added', {n: r.added}));
+  } else if (r.turn === 'approved') {
+    line.append(el('span', 'badge b-ok', roundText), ' ', t('approved', {t: clock(r.approved)}));
+  } else {
+    line.append(el('span', `badge ${p.needs_you ? 'b-you' : 'b-wip'}`, roundText), ' ', t('you'));
+    if (r.to_check) line.append(' · ', t('toCheck', {n: r.to_check}));
+    if (r.message) line.append(' · ', `${t('says')}: ${r.message}`);
+  }
+  return line;
+}
+function rowOf(p) {
+  const row = el('div', 'row' + (p.needs_you ? ' you' : '')), left = el('div');
+  left.append(el('h3', null, p.title));
+  const turn = turnLine(p);
+  if (turn) left.append(turn);
+  const meta = el('div', 'meta');
+  meta.append(el('span', `badge ${p.ready ? 'b-ready' : 'b-wip'}`, p.ready ? t('ready') : t('wip')));
+  if (p.running) meta.append(el('span', 'badge b-run', t('running')));
+  meta.append(el('span', null, p.folder), el('span', null, p.media || ''), el('span', null, (p.submitted || '').replace('T', ' ')));
+  if (p.missing) meta.append(el('span', null, t('missing')));
+  if (p.problem) meta.append(el('span', null, p.problem));
+  if (p.counts) {
+    const c = el('span', 'counts');
+    for (const [k, s] of [['open', 'o'], ['doing', 'd'], ['done', 'n'], ['checked', 'c']]) if (p.counts[k]) c.append(el('span', null, `${t(s)} ${p.counts[k]}`));
+    meta.append(c);
+  }
+  left.append(meta);
+  const acts = el('div', 'acts');
+  if (!p.missing) { const a = el('a', 'primary', t('open')); a.href = `/hub/open/${encodeURIComponent(p.key)}`; acts.append(a); }
+  const rm = el('button', 'ghost', t('remove'));
+  rm.onclick = async () => { if (confirm(t('confirm'))) { await fetch('/hub/api/remove', {method: 'POST', body: JSON.stringify({key: p.key})}); load(); } };
+  acts.append(rm);
+  row.append(left, acts);
+  return row;
+}
 async function load() {
   document.getElementById('sub').textContent = t('sub');
   document.getElementById('langbtn').textContent = lang() === 'en' ? '中文' : 'English';
@@ -39,28 +94,14 @@ async function load() {
   const box = document.getElementById('list');
   box.textContent = '';
   if (!pages.length) { box.append(el('p', 'muted', t('empty'))); return; }
-  for (const p of pages) {
-    const row = el('div', 'row'), left = el('div');
-    left.append(el('h3', null, p.title));
-    const meta = el('div', 'meta');
-    meta.append(el('span', `badge ${p.ready ? 'b-ready' : 'b-wip'}`, p.ready ? t('ready') : t('wip')));
-    if (p.running) meta.append(el('span', 'badge b-run', t('running')));
-    meta.append(el('span', null, p.folder), el('span', null, p.media || ''), el('span', null, (p.submitted || '').replace('T', ' ')));
-    if (p.missing) meta.append(el('span', null, t('missing')));
-    if (p.problem) meta.append(el('span', null, p.problem));
-    if (p.counts) {
-      const c = el('span', 'counts');
-      for (const [k, s] of [['open', 'o'], ['doing', 'd'], ['done', 'n'], ['checked', 'c']]) if (p.counts[k]) c.append(el('span', null, `${t(s)} ${p.counts[k]}`));
-      meta.append(c);
-    }
-    left.append(meta);
-    const acts = el('div', 'acts');
-    if (!p.missing) { const a = el('a', 'primary', t('open')); a.href = `/hub/open/${encodeURIComponent(p.key)}`; acts.append(a); }
-    const rm = el('button', 'ghost', t('remove'));
-    rm.onclick = async () => { if (confirm(t('confirm'))) { await fetch('/hub/api/remove', {method: 'POST', body: JSON.stringify({key: p.key})}); load(); } };
-    acts.append(rm);
-    row.append(left, acts);
-    box.append(row);
+  // Whose move it is decides the order: what waits for the reviewer comes first.
+  const groups = [['gYou', pages.filter((p) => p.needs_you)],
+                  ['gAgent', pages.filter((p) => !p.needs_you && p.round?.turn === 'agent')],
+                  ['gRest', pages.filter((p) => !p.needs_you && p.round?.turn !== 'agent')]];
+  for (const [name, rows] of groups) {
+    if (!rows.length) continue;
+    box.append(el('div', 'group' + (name === 'gYou' ? ' you' : ''), `${t(name)} · ${rows.length}`));
+    for (const p of rows) box.append(rowOf(p));
   }
 }
 document.getElementById('langbtn').onclick = () => { toggleLang(); load(); };

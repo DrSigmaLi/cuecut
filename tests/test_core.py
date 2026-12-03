@@ -12,8 +12,9 @@ import wave
 from pathlib import Path
 from unittest import mock
 
-from cuecut import config, media
+from cuecut import config, media, rounds
 from cuecut.notes import NoteError, NoteStore
+from cuecut.rounds import RoundError
 from cuecut.server import make_server
 
 
@@ -80,6 +81,72 @@ class NotesTest(unittest.TestCase):
         ids = [n["id"] for n in self.store.list()]
         self.assertEqual(len(ids), 20)
         self.assertEqual(len(set(ids)), 20)
+
+
+class RoundTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = Path(self.tmp.name)
+        write_wav(d / "take.wav", seconds=0.2)
+        self.cfg = config.load(d)
+        self.store = NoteStore(self.cfg.state_dir, "t")
+        self.round = rounds.for_config(self.cfg, self.store)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def kinds(self):
+        return [ln.split()[1] for ln in self.store.log.read_text(encoding="utf-8").splitlines()]
+
+    def test_hand_back_work_return_approve(self):
+        self.assertEqual(self.round.state()["turn"], "reviewer")
+        note = self.store.create(0.1, "too loud")
+        with self.assertRaises(RoundError):  # an open note blocks the approval
+            self.round.approve()
+        state, made = self.round.handback()
+        self.assertEqual((made, state["turn"], state["taken"]), (True, "agent", None))
+        self.assertFalse(self.round.handback()[1])  # pressing twice changes nothing
+        self.assertEqual(self.round.wait(timeout=0)[0], "handback")  # the agent is given it once ...
+        self.assertEqual(self.round.wait(timeout=0)[0], "timeout")   # ... and not again
+        late = self.store.create(0.15, "one more")
+        self.assertEqual(self.round.state()["added"], 1)
+        self.assertTrue(self.round.handback()[1])  # a note added since makes a new hand-back
+        self.assertEqual(self.round.wait(timeout=0)[0], "handback")
+        for n in (note, late):
+            self.store.update(n["id"], status="done", reply="fixed")
+        state = self.round.ready("v02 rendered")
+        self.assertEqual((state["round"], state["turn"], state["message"], state["to_check"]),
+                         (2, "reviewer", "v02 rendered", 2))
+        state = self.round.approve()
+        self.assertEqual((state["turn"], state["approved"]["current"], len(state["approved"]["cut"])),
+                         ("approved", True, 12))
+        self.assertEqual(self.round.wait(timeout=0)[0], "approved")
+        with self.assertRaises(RoundError):
+            self.round.handback()
+        self.assertEqual([k for k in self.kinds() if k not in ("NEW", "UPD")],
+                         ["HANDBACK", "PICKUP", "HANDBACK", "PICKUP", "READY", "APPROVED"])
+
+    def test_approval_names_the_files_and_ends_when_they_change(self):
+        state = self.round.approve()
+        f = state["approved"]["files"]
+        self.assertEqual([x["path"] for x in f], ["take.wav"])
+        self.assertEqual(f[0]["sha256"], rounds.sha256_file(self.cfg.media))
+        write_wav(self.cfg.media, seconds=0.3)  # a new render
+        state = self.round.state()
+        self.assertEqual((state["turn"], state["approved"]["current"], state["approve_allowed"]),
+                         ("reviewer", False, True))
+        self.assertEqual(self.round.approve()["turn"], "approved")
+        self.assertEqual(self.round.reopen()["turn"], "reviewer")
+
+    def test_wait_wakes_on_hand_back(self):
+        got = []
+        th = threading.Thread(target=lambda: got.append(self.round.wait(timeout=10, poll=0.05)[0]))
+        th.start()
+        self.store.create(0.1, "x")
+        self.round.handback()
+        th.join(5)
+        self.assertEqual(got, ["handback"])
+        self.assertIsNotNone(self.round.state()["taken"])
 
 
 class MediaTest(unittest.TestCase):
@@ -175,6 +242,26 @@ class ServerTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"CUECUT_ALLOW_HOSTS": "desk.example, other.example"}):
             self.assertEqual(self.req("/files/take.srt", headers={"Host": "desk.example"})[0], 200)
             self.assertEqual(post({"Host": "desk.example", "Origin": "https://desk.example"}), 201)
+
+    def test_round_api(self):
+        page = {"X-CueCut-Reviewer": "page"}
+        act = lambda action, headers=page: self.req("/api/round", "POST", {"action": action}, headers)  # noqa: E731
+        for n in self.app.store.list("open,doing"):  # other tests leave notes behind
+            self.app.store.update(n["id"], status="checked")
+        nid = json.loads(self.req("/api/notes", "POST", {"t": 0.3, "text": "round"})[1])["id"]
+        self.assertEqual(act("handback", {})[0], 403)  # not from the page
+        self.assertEqual(act("approve")[0], 409)       # a note is open
+        s, b, _ = act("handback")
+        self.assertEqual((s, json.loads(b)["turn"]), (201, "agent"))
+        self.assertEqual(act("handback")[0], 200)
+        self.assertEqual(json.loads(self.req("/api/round")[1])["open_notes"], 1)
+        self.req(f"/api/notes/{nid}", "PATCH", {"status": "done"})
+        s, b, _ = act("approve")
+        self.assertEqual((s, json.loads(b)["turn"]), (201, "approved"))
+        self.assertEqual(act("reopen")[0], 200)
+        self.assertEqual(act("publish")[0], 400)
+        self.assertEqual(self.req("/files/.review/round.json")[0], 404)
+        self.assertNotEqual(json.loads(self.req("/api/state")[1])["round"], 0)
 
     def test_page_and_assets(self):
         self.assertEqual(self.req("/")[0], 200)

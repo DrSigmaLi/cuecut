@@ -1,13 +1,13 @@
 // CueCut page. Plays the folder's media (or a Remotion composition), draws the waveform, lines and notes on one
 // timeline, and keeps notes in sync with the server, which an agent answers from the command line.
-import {t, toggleLang, lang as uiLang} from './i18n.js';
+import {t, tf, toggleLang, lang as uiLang} from './i18n.js';
 import {cueRates, guessLang, rateStats, rateClass, windowRate, RATE_COLORS, fmtRate} from './speech_rate.js';
 
 const $ = (id) => document.getElementById(id);
 const S = {
   cfg: null, state: null, player: null, cues: [], rows: [], stats: null, lang: 'en', peaks: null,
   notes: [], filter: 'all', search: '', loop: false, sel: null, view: null, composing: null, editing: null,
-  tab: 'notes',
+  tab: 'notes', round: null,
 };
 
 // ------------------------------------------------------------------------------------------------ utilities
@@ -161,8 +161,58 @@ async function poll() {
     if (st.cues !== prev.cues) await loadCues();
     if (st.audio !== prev.audio) await loadPeaks();
     if (st.notes !== prev.notes) await loadNotes(true);
+    if (st.notes !== prev.notes || st.round !== prev.round || st.media !== prev.media) await loadRound();
   } catch { /* server restarting */ }
   setTimeout(poll, 1500);
+}
+
+// ------------------------------------------------------------------------------------------------ the round
+// Whose move it is. The reviewer hands the round back here instead of telling the agent in a chat, and approves
+// the cut here; `cuecut notes <folder> wait` on the agent's side returns at that moment.
+async function loadRound() {
+  S.round = await api('/api/round').catch(() => null);
+  renderRound();
+}
+async function roundAction(action, done) {
+  try {
+    const r = await fetch('/api/round', {method: 'POST', body: JSON.stringify({action}),
+      headers: {'Content-Type': 'application/json', 'X-CueCut-Reviewer': 'page'}});
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || `${r.status}`);
+    S.round = body;
+    renderRound();
+    toast(t(done));
+  } catch (e) { toast(`${t('error')}: ${e.message}`, true); }
+}
+function renderRound() {
+  const r = S.round, box = $('round');
+  box.hidden = !r;
+  if (!r) return;
+  const clock = (s) => (s || '').slice(11, 16);
+  const hb = $('handback'), ap = $('approve'), ro = $('reopen');
+  let line, msg = '';
+  hb.hidden = ap.hidden = r.turn === 'approved';
+  ro.hidden = r.turn !== 'approved';
+  hb.disabled = false;
+  if (r.turn === 'approved') {
+    line = tf('approvedAt', {t: clock(r.approved.at), c: r.approved.cut});
+  } else if (r.turn === 'agent') {
+    line = r.taken ? tf('pickedUp', {t: clock(r.taken)}) : tf('handedBack', {t: clock(r.handed_back)});
+    hb.textContent = r.added ? tf('handBackAgain', {n: r.added}) : t('handedBackBtn');
+    hb.disabled = !r.added;
+  } else {
+    line = t('yourMove') + (r.to_check ? ` · ${tf('toCheck', {n: r.to_check})}` : '');
+    hb.textContent = r.open_notes ? tf('handBackN', {n: r.open_notes}) : t('handBack');
+    if (r.message) msg = `${t('agentSays')}: ${r.message}`;
+    else if (r.approved && !r.approved.current) msg = t('earlier');
+  }
+  $('round-state').textContent = `${tf('roundN', {n: r.round})} · ${line}`;
+  $('round-msg').textContent = msg;
+  ap.textContent = t('approve');
+  ap.disabled = !r.approve_allowed;
+  ap.title = r.open_notes ? tf('approveBlocked', {n: r.open_notes}) : '';
+  ro.textContent = t('withdraw');
+  box.dataset.turn = r.turn;
 }
 
 // ------------------------------------------------------------------------------------------------ cue helpers
@@ -567,7 +617,7 @@ function applyText() {
   const tb = $('helptable');
   tb.textContent = '';
   for (const [key, what] of t('helpBody')) { const tr = el('tr'); tr.append(el('td', null, key), el('td', null, what)); tb.append(tr); }
-  if (S.cfg) { renderNotes(); renderCues(); renderStats(); }
+  if (S.cfg) { renderNotes(); renderCues(); renderStats(); renderRound(); }
 }
 
 // ------------------------------------------------------------------------------------------------ start
@@ -579,8 +629,11 @@ async function main() {
   $('title').textContent = S.cfg.title;
   $('medianame').textContent = S.cfg.mediaName || 'remotion';
   await mountPlayer();
-  await Promise.all([loadCues(), loadPeaks(), loadNotes()]);
+  await Promise.all([loadCues(), loadPeaks(), loadNotes(), loadRound()]);
   timelineEvents();
+  $('handback').onclick = () => roundAction('handback', 'handedToast');
+  $('approve').onclick = () => { if (confirm(t('confirmApprove'))) roundAction('approve', 'approvedToast'); };
+  $('reopen').onclick = () => roundAction('reopen', 'reopenedToast');
   $('playbtn').onclick = () => (S.player?.playing() ? S.player.pause() : S.player?.play());
   $('speed').onchange = () => S.player?.setRate(+$('speed').value);
   $('loopbtn').onclick = () => { S.loop = !S.loop; $('loopbtn').classList.toggle('on', S.loop); };

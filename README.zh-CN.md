@@ -12,6 +12,7 @@ CueCut 来自一个小型科普视频频道：每一版剪辑由 AI coding agent
 - **或直接播放 Remotion composition**：给出 Remotion 组件和 props，页面用 `@remotion/player` 实时播放真正的模板，代码或 props 改了会自动重建或重载。
 - **精确到时刻的标注**：可以是一个点，也可以是一段区间（在时间轴上拖动），还可以附上当前字幕句的替换文字。状态：`open → doing → done → checked`（待处理 → 处理中 → 已处理 → 已确认）。
 - **为 agent 设计**：`notes.json` 是状态，`events.log` 可以 tail，`cuecut notes` 命令可以列出、开始、回复、关闭标注，带文件锁，页面和 agent 可以同时写。
+- **按"轮"交接，不用去对话里喊**：审片人标完按 **交回**，没有要改的了按 **通过这一版**；agent 一侧的 `cuecut notes <folder> wait` 在那一刻返回。页面和 hub 始终显示现在轮到谁。
 - **波形图带削波标记**；字幕句按语速着色（每秒词数或字数，与本片自己的中位数比较）；搜索台词和标注；循环一句或一段；0.5–2 倍速。
 - **Hub**：一个常开的页面列出所有提交过的文件夹及其待处理、已处理数量，按需启动每个页面的服务。
 - **手机和局域网**：`--lan` 通过一次性 token 链接给其他设备访问。窗口失去焦点时自动暂停。
@@ -87,8 +88,22 @@ export const durationInFrames = (props: Props) => 30 * props.seconds;   // 或�
 | `cuecut notes <folder> status <id> <status>` | 设置任意状态 |
 | `cuecut notes <folder> add <seconds> "<text>"` | 从 agent 一侧添加标注 |
 | `cuecut notes <folder> tail [-f]` | 打印事件日志，`-f` 持续跟随 |
+| `cuecut notes <folder> wait [--timeout S]` | 一直等到审片人交回本轮或通过这一版，然后打印未关闭的标注 |
+| `cuecut notes <folder> ready ["<message>"]` | 把这一轮交还给审片人，附一句改了什么 |
+| `cuecut notes <folder> round [--json]` | 现在轮到谁，这一版是否已通过 |
 
-给 coding agent 的典型指令：*"运行 `cuecut notes ./ep12 tail -f`。每出现一条 NEW，先标为 doing，改片，重新渲染到同一个文件，然后回复改了什么并标为 done。不要标 checked，那是审片人的。"*
+## 轮次：现在轮到谁
+
+标注说的是要改什么，轮次说的是下一步该谁动。标注栏底部显示当前轮次和两个按钮。
+
+1. 审片人标完，按 **交回**。`events.log` 多一行 `HANDBACK r1 open=3`。
+2. agent 一直在 `cuecut notes <folder> wait` 里等着：命令返回并打印未关闭的标注，页面显示 agent 已接手。同一次交回只会交给 `wait` 一次；之后又加了标注，可以再次交回。
+3. agent 改片、回复标注，然后运行 `cuecut notes <folder> ready "v04 已渲染"`。页面进入第 2 轮，轮到审片人，并显示这句话；hub 把这个文件夹列在 **待你处理** 下。
+4. 没有未关闭的标注时，审片人按 **通过这一版**。通过时会记录页面所播放的每个文件的 sha256，所以它指的是确定的某一版：之后文件一变，这次通过就不再算数，重新轮到审片人。`wait` 返回 `APPROVED`，agent 到此为止。
+
+给 coding agent 的典型指令：*"运行 `cuecut notes ./ep12 wait`。返回 HANDBACK 时，处理它列出的标注：逐条标为 doing，改片，重新渲染到同一个文件，回复改了什么并标为 done。然后运行 `cuecut notes ./ep12 ready "<改了什么>"`，再继续 wait。返回 APPROVED 就停。不要标 checked，也不要通过，那是审片人的。"*
+
+交回和通过只在页面和 HTTP API 里有，命令行里没有。页面发这两个请求时带 `X-CueCut-Reviewer` 这个 header，没有它服务器会拒绝：这是防 agent 误发请求的绊线，不是锁。
 
 ## Hub
 

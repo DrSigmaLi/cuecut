@@ -65,6 +65,18 @@ button.toggle.on { background: var(--accent); color: var(--accent-ink); border-c
 .filters button.on { background: var(--text); color: var(--bg); }
 .list { overflow-y: auto; flex: 1; padding: 0 8px 12px; }
 .empty { color: var(--muted); padding: 16px 6px; }
+/* the round: whose move it is, at the foot of the side panel */
+.round { border-top: 1px solid var(--line); padding: 10px 12px; background: var(--panel2); display: flex; flex-direction: column; gap: 6px; }
+.round[hidden] { display: none; }
+.round-state { font-size: 13px; font-weight: 600; color: var(--open); }
+.round[data-turn="agent"] .round-state { color: var(--doing); }
+.round[data-turn="approved"] .round-state { color: var(--checked); }
+.round-msg { font-size: 12px; overflow-wrap: anywhere; }
+.round-msg:empty { display: none; }
+.round-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+button.approve { background: var(--checked); color: #06210f; border-color: var(--checked); font-weight: 600; }
+button:disabled { opacity: .45; cursor: default; }
+button:disabled:hover { border-color: var(--line); }
 
 .note { border: 1px solid var(--line); border-left: 3px solid var(--open); border-radius: 6px; padding: 8px 10px; margin: 6px 0; background: var(--bg); }
 .note.s-doing { border-left-color: var(--doing); } .note.s-done { border-left-color: var(--done); } .note.s-checked { border-left-color: var(--checked); opacity: .7; }

@@ -8,6 +8,9 @@
   cuecut notes  <folder> status <id> open|doing|done|checked
   cuecut notes  <folder> add    <seconds> "<text>" [--author agent]
   cuecut notes  <folder> tail   [--follow]                print events.log (and keep following it)
+  cuecut notes  <folder> wait   [--timeout S]             block until the reviewer hands the round back or approves
+  cuecut notes  <folder> ready  ["<message>"]             return the turn to the reviewer
+  cuecut notes  <folder> round  [--json]                  whose move it is, and whether the cut is approved
   cuecut hub    [--port 8700] [--pool 8701-8799] [--lan] [--idle-exit 10800]
   cuecut submit <folder> [--title T] [--ready]
 """
@@ -21,6 +24,9 @@ import time
 from . import __version__
 from . import config as config_mod
 from .notes import STATUSES, NoteError, NoteStore
+from .rounds import RoundError, for_config
+
+EXIT_TIMEOUT = 3
 
 
 def _fmt_t(t) -> str:
@@ -38,6 +44,28 @@ def _line(n: dict) -> str:
     return s
 
 
+def _clock(stamp: str | None) -> str:
+    return stamp[11:16] if stamp else "?"
+
+
+def _round_line(s: dict) -> str:
+    if s["turn"] == "agent":
+        who = f"the agent's move, handed back {_clock(s['handed_back'])}, " \
+              + (f"picked up {_clock(s['taken'])}" if s["taken"] else "not picked up yet")
+        if s["added"]:
+            who += f", {s['added']} note(s) added since"
+    elif s["turn"] == "approved":
+        who = f"approved {_clock(s['approved']['at'])}, cut {s['approved']['cut']}"
+    else:
+        who = "the reviewer's move"
+        if s["approved"]:
+            who += " (an earlier cut was approved; the files changed since)"
+    line = f"round {s['round']}: {who}; {s['open_notes']} open, {s['to_check']} to check, {s['total_notes']} notes"
+    if s["turn"] == "reviewer" and s["message"]:
+        line += f'\n        agent: {s["message"]}'
+    return line
+
+
 def cmd_serve(a) -> int:
     from .server import serve
     cfg = config_mod.load(a.folder, media=a.media, cues=a.cues, title=a.title, lang=a.lang)
@@ -48,7 +76,27 @@ def cmd_serve(a) -> int:
 def cmd_notes(a) -> int:
     cfg = config_mod.load(a.folder)
     store = NoteStore(cfg.state_dir, cfg.title)
+    rounds = for_config(cfg, store)
     try:
+        if a.action == "wait":
+            what, state = rounds.wait(a.timeout)
+            if what == "timeout":
+                print(f"timeout after {a.timeout:g} s; " + _round_line(state))
+                return EXIT_TIMEOUT
+            print(("HANDBACK " if what == "handback" else "APPROVED ") + _round_line(state))
+            if what == "handback":
+                for n in store.list("open,doing"):
+                    print(_line(n))
+            return 0
+        if a.action == "ready":
+            print(_round_line(rounds.ready(a.message)))
+            return 0
+        if a.action == "round":
+            state = rounds.state()
+            print(json.dumps(state, ensure_ascii=False, indent=2) if a.json else _round_line(state))
+            return 0
+        if a.action in ("start", "reply"):
+            rounds.take()  # working on a note is picking the hand-back up
         if a.action == "list":
             notes = store.list(a.status)
             if a.json:
@@ -76,9 +124,11 @@ def cmd_notes(a) -> int:
     except KeyError as e:
         print(f"no note {e.args[0]}", file=sys.stderr)
         return 1
-    except NoteError as e:
+    except (NoteError, RoundError) as e:
         print(str(e), file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        return 130
     return 0
 
 
@@ -156,6 +206,12 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--author", default="agent")
     x = na.add_parser("tail")
     x.add_argument("--follow", "-f", action="store_true")
+    x = na.add_parser("wait", help="block until the reviewer hands the round back or approves the cut")
+    x.add_argument("--timeout", type=float, metavar="SECONDS", help=f"give up after this long (exit {EXIT_TIMEOUT})")
+    x = na.add_parser("ready", help="return the turn to the reviewer")
+    x.add_argument("message", nargs="?", default="", help="one line for the reviewer: what changed")
+    x = na.add_parser("round", help="whose move it is, and whether the cut is approved")
+    x.add_argument("--json", action="store_true")
     n.set_defaults(func=cmd_notes)
 
     h = sub.add_parser("hub", help="one page listing every submitted review folder")

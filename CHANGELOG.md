@@ -1,0 +1,65 @@
+# Changelog
+
+## 0.0.2 (2026-12-03)
+
+Rounds: the reviewer and the agent hand the work to each other on the page and on the command line, instead of in
+a chat.
+
+### On the page
+
+- **Hand back.** A bar at the foot of the notes panel shows the round and whose move it is. When the marking is
+  done the reviewer presses *Hand back*; the open notes go to the agent as one round. Pressing it twice changes
+  nothing; a note added afterwards lets the reviewer hand back again.
+- **Approve this cut.** When no note is open or being worked on, the reviewer approves the cut. The approval
+  records the sha256 of every file the page plays, so it names one exact cut. If one of those files changes
+  afterwards, the approval no longer counts and the turn is the reviewer's again. An approval can be withdrawn.
+- **What became of it.** The bar shows when the round was handed back, when the agent picked it up, and the line
+  the agent left when it returned the turn.
+
+### For the agent
+
+- **`cuecut notes <folder> wait [--timeout S]`** blocks until the reviewer hands the round back or approves the
+  cut, then prints the open notes. A hand-back is given to `wait` once, so an agent that calls it in a loop is
+  woken once per hand-back. Exit code 3 on timeout.
+- **`cuecut notes <folder> ready ["<message>"]`** returns the turn to the reviewer and starts the next round.
+- **`cuecut notes <folder> round [--json]`** prints whose move it is and whether the cut is approved.
+- `events.log` carries the steps in the same feed as the notes: `HANDBACK`, `PICKUP`, `READY`, `APPROVED`,
+  `REOPENED`.
+- Starting on a note or replying to one counts as picking the hand-back up.
+
+### On the hub
+
+- Every folder shows its round and whose move it is. Folders that wait for the reviewer come first under **Needs
+  you** (a page submitted as ready, a turn the agent returned, or notes the agent marked done), then the ones with
+  the agent, then the rest.
+
+### HTTP API
+
+- `GET /api/round` and `POST /api/round {"action": "handback" | "approve" | "reopen"}`. The page sends the header
+  `X-CueCut-Reviewer` with the POST and the server refuses a request without it; the command line has no command
+  for these steps. `/api/state` carries a `round` stamp, so an open page follows the round by itself.
+
+### Other
+
+- `round.json` joins `notes.json` and `events.log` in the state folder; it is not served.
+- English and Chinese interface strings for all of the above; a new screenshot.
+- Tests: the round's whole cycle, the approval and its end when a file changes, `wait` woken by a hand-back, and
+  the HTTP route. 15 tests.
+
+## 0.0.1 (2026-12-02)
+
+First version.
+
+- A review page for any video or audio file with optional SRT, WebVTT or JSON subtitles, or for a live Remotion
+  composition that rebuilds and reloads as the code or the props change.
+- Notes at a point or over a range, with an optional replacement text for the subtitle line; statuses
+  `open → doing → done → checked`. A note id is never given twice.
+- `notes.json` as the state and an append-only `events.log` as the feed; `cuecut notes` to list, start, answer and
+  close notes, with file locking so the page and an agent can write at the same time.
+- Waveform with clipping marks, subtitle lines coloured by speech rate, search, loop, 0.5–2× speed.
+- A hub page that lists review folders and starts each page server on demand.
+- `--lan` for other devices behind a one-time token link. English and Chinese interface.
+- The server answers only its own page: a request that changes anything is refused when it comes from another
+  website, and a request from this machine must address the server as `localhost` or by IP address
+  (`CUECUT_ALLOW_HOSTS` adds host names).
+- Distribution name `getcuecut`; the package and the command are `cuecut`.

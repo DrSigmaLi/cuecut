@@ -3,7 +3,8 @@
 The register is <home>/hub.json (home: CUECUT_HOME or ~/.cuecut):
     {"pages": {"<key>": {"folder": "...", "title": "...", "ready": true, "submitted": "...", "port": 8712, "pid": 1234}}}
 
-`cuecut submit <folder>` adds or refreshes an entry; the hub page lists them with their note counts. Opening an
+`cuecut submit <folder>` adds or refreshes an entry; the hub page lists them with their note counts and with whose
+move each one is (rounds.py), the ones waiting for the reviewer first under "Needs you". Opening an
 entry starts `cuecut serve <folder> --port <free port in the pool> --idle-exit <seconds>` when no server answers
 on the entry's port, waits for it, and redirects there. A page server ends itself after the idle time and is started
 again on the next visit. The hub's liveness probe sends X-CueCut-Probe so it does not keep a page alive.
@@ -27,7 +28,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from . import config as config_mod
-from . import lan_gate
+from . import lan_gate, rounds
 from .notes import NoteStore
 from .server import PROBE_HEADER, WEB
 
@@ -121,8 +122,17 @@ class Hub:
             if folder.is_dir():
                 try:
                     cfg = config_mod.load(folder)
-                    row["counts"] = NoteStore(cfg.state_dir).counts()
+                    store = NoteStore(cfg.state_dir)
+                    row["counts"] = store.counts()
                     row["media"] = cfg.rel(cfg.media) if cfg.media else "remotion"
+                    r = rounds.for_config(cfg, store).state()
+                    row["round"] = {k: r[k] for k in ("round", "turn", "handed_back", "taken", "added", "message",
+                                                      "to_check")}
+                    row["round"]["approved"] = r["approved"] and r["approved"]["at"]
+                    # the reviewer's move, and there is something to look at: a page submitted as ready, a turn
+                    # the agent returned, or notes the agent marked done
+                    row["needs_you"] = r["turn"] == "reviewer" and bool(v.get("ready") or r["round"] > 1
+                                                                       or r["to_check"])
                 except (config_mod.ConfigError, ValueError, OSError) as e:
                     row["problem"] = str(e)
             out.append(row)
