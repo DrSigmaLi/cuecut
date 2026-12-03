@@ -16,7 +16,8 @@ Routes
                        POST {"action": "handback" | "approve" | "reopen"}, the reviewer's steps. The page sends the
                        header X-CueCut-Reviewer with it; a request without the header is refused. That is a tripwire
                        against an agent's stray request, not a lock: approving is the reviewer's by agreement
-  /files/<path>        a file of the review folder, with Range support (the state folder is not served)
+  /files/<path>        a file of the review folder (of its root, when review.json sets one), with Range support;
+                       no state folder and no review.json is served
 
 Writes only to the state folder (notes.json, events.log, the bundle).
 """
@@ -127,7 +128,10 @@ class App:
             return []
 
     def peaks_payload(self) -> dict | None:
-        return media.peaks(self.cfg.audio) if self.cfg.audio else None
+        p = media.peaks(self.cfg.audio) if self.cfg.audio else None
+        if p and self.cfg.audio_offset:
+            p = dict(p, offset=self.cfg.audio_offset)  # the cached peaks stay as they are
+        return p
 
     def props_payload(self) -> dict:
         p = self.cfg.remotion.props if self.cfg.remotion else None
@@ -253,8 +257,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/round":
             return self.send_json(app.rounds.state(), head=head)
         if path.startswith("/files/"):
-            p = self.safe_path(app.cfg.folder, path[len("/files/"):])
-            if p is None or p.is_relative_to(app.cfg.state_dir) or p.name == "review.json":
+            p = self.safe_path(app.cfg.root, path[len("/files/"):])
+            # under a root, other review folders may sit beside this one: none of their state folders is served either
+            if p is None or p.is_relative_to(app.cfg.state_dir) or p.name == "review.json" \
+                    or app.cfg.state_dir.name in p.relative_to(app.cfg.root).parts[:-1]:
                 return self.send_json({"error": "not found"}, 404, head)
             return self.send_file(p, head)
         return self.send_json({"error": "not found"}, 404, head)

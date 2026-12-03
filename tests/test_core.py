@@ -269,6 +269,85 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.req("/_desk/../server.py")[0], 404)
 
 
+class RootTest(unittest.TestCase):
+    """A review folder inside a project: review.json names a parent as root."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.project = Path(self.tmp.name).resolve()
+        (self.project / "audio").mkdir()
+        write_wav(self.project / "audio" / "take.wav")
+        (self.project / "audio" / "take.srt").write_text(SRT, encoding="utf-8")
+        for name in ("en", "de"):
+            d = self.project / "review" / name
+            d.mkdir(parents=True)
+            (d / "review.json").write_text('{"root": "../..", "media": "audio/take.wav"}', encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_paths_resolve_in_root_and_state_stays_in_the_folder(self):
+        cfg = config.load(self.project / "review" / "en")
+        self.assertEqual(cfg.root, self.project)
+        self.assertEqual(cfg.media, self.project / "audio" / "take.wav")
+        self.assertEqual(cfg.cues, self.project / "audio" / "take.srt")  # the sidecar beside the media
+        self.assertEqual(cfg.rel(cfg.media), "audio/take.wav")
+        self.assertEqual(cfg.state_dir, self.project / "review" / "en" / ".review")
+
+    def test_two_review_folders_keep_their_own_notes_and_rounds(self):
+        en, de = (config.load(self.project / "review" / n) for n in ("en", "de"))
+        NoteStore(en.state_dir, en.title).create(0.5, "only in en")
+        self.assertEqual(len(NoteStore(en.state_dir, en.title).list()), 1)
+        self.assertEqual(len(NoteStore(de.state_dir, de.title).list()), 0)
+        r = rounds.for_config(en)
+        r.handback()
+        self.assertEqual(r.state()["turn"], "agent")
+        self.assertEqual(rounds.for_config(de).state()["turn"], "reviewer")
+
+    def test_serves_root_but_no_state_folder_and_no_review_json(self):
+        en = config.load(self.project / "review" / "en")
+        de = config.load(self.project / "review" / "de")
+        NoteStore(de.state_dir, de.title).create(0.5, "private to de")
+        srv, _ = make_server(en, port=0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+        def status(path):
+            try:
+                with urllib.request.urlopen(base + path) as resp:
+                    return resp.status
+            except urllib.error.HTTPError as e:
+                return e.code
+        try:
+            self.assertEqual(status("/files/audio/take.wav"), 200)
+            self.assertEqual(status("/files/review/de/.review/notes.json"), 404)  # another review's state folder
+            self.assertEqual(status("/files/review/de/review.json"), 404)
+            self.assertEqual(status("/files/review/en/review.json"), 404)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_audio_offset_shifts_the_waveform(self):
+        d = self.project / "review" / "en"
+        (d / "review.json").write_text('{"root": "../..", "media": "audio/take.wav", "audio_offset": 3.2}',
+                                       encoding="utf-8")
+        _, app = make_server(config.load(d), port=0)
+        self.assertEqual(app.peaks_payload()["offset"], 3.2)
+        _, plain = make_server(config.load(self.project / "review" / "de"), port=0)
+        self.assertNotIn("offset", plain.peaks_payload())
+
+    def test_root_must_be_a_parent(self):
+        other = self.project / "elsewhere"
+        other.mkdir()
+        d = self.project / "review" / "en"
+        (d / "review.json").write_text('{"root": "../../elsewhere", "media": "x.wav"}', encoding="utf-8")
+        with self.assertRaises(config.ConfigError):
+            config.load(d)
+        (d / "review.json").write_text('{"root": "../..", "media": "../outside.wav"}', encoding="utf-8")
+        with self.assertRaises(config.ConfigError):
+            config.load(d)
+
+
 class ConfigTest(unittest.TestCase):
     def test_refuses_outside_and_empty(self):
         with tempfile.TemporaryDirectory() as d:

@@ -85,7 +85,7 @@ function mediaPlayer(host, cfg) {
 }
 
 async function remotionPlayer(host, bundleId) {
-  window.remotion_staticBase = '/files';  // staticFile('x') -> /files/x, served from the review folder
+  window.remotion_staticBase = '/files';  // staticFile('x') -> /files/x, served from the review folder (or its root)
   const mod = await import(`/_bundle/remotion.js?b=${bundleId}`);
   const props = await api('/api/props');
   const box = el('div', 'remotion-host');
@@ -434,16 +434,17 @@ function drawTimeline() {
   // waveform
   if (S.peaks?.peaks?.length) {
     const {rate, peaks, clips} = S.peaks, [y0, y1] = TL.wave, mid = (y0 + y1) / 2, half = (y1 - y0) / 2;
+    const off = S.peaks.offset || 0;  // audio_offset: the audio file starts this far into the cut
     g.fillStyle = col('--wave');
     for (let x = 0; x < w; x++) {
-      const i0 = Math.floor(sOf(x, w) * rate), i1 = Math.max(i0 + 1, Math.floor(sOf(x + 1, w) * rate));
+      const i0 = Math.floor((sOf(x, w) - off) * rate), i1 = Math.max(i0 + 1, Math.floor((sOf(x + 1, w) - off) * rate));
       let m = 0;
       for (let i = Math.max(0, i0); i < Math.min(peaks.length, i1); i++) if (peaks[i] > m) m = peaks[i];
       const hh = Math.max(0.5, (m / 255) * half);
       g.fillRect(x, mid - hh, 1, hh * 2);
     }
     g.fillStyle = col('--clip');
-    for (const c of clips || []) { const x = xOf(c / rate, w); if (x >= 0 && x <= w) g.fillRect(x, y0, 1, y1 - y0); }
+    for (const c of clips || []) { const x = xOf(c / rate + off, w); if (x >= 0 && x <= w) g.fillRect(x, y0, 1, y1 - y0); }
   }
   // cues coloured by pace
   const med = S.stats?.median;

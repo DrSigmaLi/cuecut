@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **`root` in `review.json`**: a review folder can live inside a larger project and review that project's files.
+  Paths are then relative to `root` (the review folder or one of its parents), `/files/` serves `root`, and a
+  Remotion composition's `staticFile` resolves there, while `notes.json`, `round.json` and `review.json` stay in the
+  review folder. One project can carry several review folders, each with its own notes and round. No state folder
+  and no `review.json` under `root` is served.
+- **`audio_offset` in `review.json`**: where in the cut the audio file starts. The waveform and its clipping marks
+  are drawn that much later, so a Remotion composition whose narration begins after an intro lines up with them.
+
 ## 0.0.2 (2026-12-03)
 
 Rounds: the reviewer and the agent hand the work to each other on the page and on the command line, instead of in

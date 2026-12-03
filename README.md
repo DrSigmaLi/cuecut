@@ -66,8 +66,10 @@ same stem (`cut.srt`, `cut.vtt`, `cut.cues.json`) supplies the lines. A `review.
   "audio": "audio/narration.wav",
   "cues": "renders/cut_v03.srt",
   "cue_offset": 0.0,
+  "audio_offset": 0.0,
   "lang": "en",
-  "state_dir": ".review"
+  "state_dir": ".review",
+  "root": "."
 }
 ```
 
@@ -77,15 +79,37 @@ same stem (`cut.srt`, `cut.vtt`, `cut.cues.json`) supplies the lines. A `review.
 | `audio` | the file the waveform is drawn from (default: `media`) |
 | `cues` | subtitle lines: SRT, WebVTT, or JSON (a list of `{start, end, text}`, or an object with `cues` / `sentences` / `segments`, so Whisper output works as is) |
 | `cue_offset` | seconds added to every cue (narration that starts after an intro) |
+| `audio_offset` | where in the cut the `audio` file starts, in seconds: the waveform is drawn that much later. For a Remotion composition whose narration begins after an intro |
 | `lang` | `en` counts words per second, `zh` characters per second; guessed from the text when absent |
 | `state_dir` | where `notes.json`, `round.json`, `events.log` and the Remotion bundle go (default `.review`) |
+| `root` | a parent folder that the paths above are relative to and that the page serves (default: the folder itself); see "A review folder inside a project" |
 | `remotion` | see below |
 
-Every path must stay inside the folder. The server writes only to `state_dir`, and never serves `state_dir` or
-`review.json`.
+Every path must stay inside the folder (inside `root`, when it is set). The server writes only to `state_dir`, and
+never serves a state folder or a `review.json`.
 
 When a file changes on disk (a new render, re-aligned subtitles, a new narration), the open page reloads it and keeps
 the playhead. Overwrite the file in place, or point `review.json` at the new one.
+
+### A review folder inside a project
+
+When the files to review belong to a larger project, keep the review folder inside it and point `root` at the
+project:
+
+```
+project/
+  renders/cut_v03.mp4
+  audio/narration.wav
+  review/
+    en/review.json        {"root": "../..", "media": "renders/cut_v03.mp4", "cues": "renders/cut_v03.srt"}
+    de/review.json        {"root": "../..", "media": "renders/cut_de_v01.mp4"}
+```
+
+`cuecut serve project/review/en` plays the project's files; the notes, the round and the configuration stay in
+`review/en`. Each review folder has its own notes and its own round, so one project can carry several reviews at
+once (a language version each, a video cut and its narration). `root` must be the review folder or one of its
+parents; `state_dir` stays relative to the review folder. In Remotion mode `staticFile("audio/narration.wav")`
+resolves inside `root`, so a composition finds the project's assets where it expects them.
 
 ## Remotion mode
 
@@ -106,7 +130,7 @@ export const durationInFrames = (props: Props) => 30 * props.seconds;   // or a 
 ```
 
 `react`, `react-dom`, `remotion`, `@remotion/player` and `esbuild` must be installed where the entry can resolve them
-(set `remotion.node_modules` if they live elsewhere). `staticFile("x.wav")` resolves to `x.wav` in the review folder.
+(set `remotion.node_modules` if they live elsewhere). `staticFile("x.wav")` resolves to `x.wav` in the review folder (in `root`, when it is set).
 Editing the props file reloads the props in place; editing the code rebuilds the bundle (well under a second for a
 small composition) and remounts the player at the same frame. A full example is in
 [`examples/remotion`](examples/remotion).

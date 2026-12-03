@@ -251,4 +251,4 @@ def for_config(cfg, notes: NoteStore | None = None) -> RoundStore:
         r = cfg.remotion
         return [p for p in (cfg.media, cfg.audio, cfg.cues, r and r.entry, r and r.props) if p]
 
-    return RoundStore(notes, cut_files, cfg.folder)
+    return RoundStore(notes, cut_files, cfg.root)
