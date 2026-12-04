@@ -135,8 +135,8 @@
   .drawer .hdoc .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .drawer .hdoc .h { grid-column: 2/-1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .drawer img { border-radius: 4px; border: 1px solid var(--line); max-width: 140px; margin: 4px 6px 0 0; }
-  .who { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; margin-right: 6px; border: 1px solid var(--line); }
-  .who.wait { background: var(--open); color: #000; border-color: var(--open); } .who.wip { color: var(--doing); }
+  .hwho { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; margin-right: 6px; border: 1px solid var(--line); }
+  .hwho.wait { background: var(--open); color: #000; border-color: var(--open); } .hwho.wip { color: var(--doing); }
   .reader { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; }
   .reader .rbar { display: flex; gap: 12px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
   .reader .md { flex: 1; overflow: auto; padding: 16px 24px 60px; max-width: 960px; width: 100%; margin: 0 auto; line-height: 1.7; }
@@ -373,7 +373,7 @@ function drawItem() {
       return `<div class="line"><span>${esc(f.label)}</span>${e ? ctl : `<b class="t-${esc(f.tone || '')}">${esc(f.value ?? '')}</b>`}${f.note ? `<span class="hn">${esc(f.note)}</span>` : ''}<span class="msg"></span></div>`;
     }).join('');
     if (s.type === 'links') return h + (s.links || []).map((l) => `<div class="line">${openBtn(l.url, false)}<span>${esc(l.label)}</span><span class="hn">${esc(l.note || '')}</span></div>`).join('');
-    if (s.type === 'steps') return h + ((s.items || []).map((x) => `<div class="det" style="font-size:13px;color:var(--text)"><span class="who ${esc(x.tone || '')}">${esc(x.who)}</span>${esc(x.text)} <span class="hn">${esc(x.ref || '')}</span></div>`).join('') || `<div class="det">${t('none')}</div>`);
+    if (s.type === 'steps') return h + ((s.items || []).map((x) => `<div class="det" style="font-size:13px;color:var(--text)"><span class="hwho ${esc(x.tone || '')}">${esc(x.who)}</span>${esc(x.text)} <span class="hn">${esc(x.ref || '')}</span></div>`).join('') || `<div class="det">${t('none')}</div>`);
     if (s.type === 'cards') return h + (s.cards || []).map((c) => `<div class="box"><div class="hd"><b>${esc(c.title)}</b>${pill(c.pill)}</div>${(c.lines || []).map((l) => `<div class="det t-${esc(l.tone || 'muted')}">${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.text)} ↗</a>` : esc(l.text)}</div>`).join('')}${(c.images || []).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt=""></a>`).join('')}${(c.details || []).map((x) => `<details><summary>${esc(x.title)}</summary>${(x.lines || []).map((l) => `<div class="det">${esc(l.text ?? l)}</div>`).join('')}</details>`).join('')}</div>`).join('');
     if (s.type === 'stages') return h + (s.stages || []).map((g, i) => `<div class="box" data-stage="${esc(g.key)}" data-sact="${esc(s.edit?.action || '')}">
       <div class="hd"><b>${i + 1}. ${esc(g.label)}</b><span class="hp${tone({done: 'done', wait: 'wait', wip: 'wip', bad: 'bad'}[g.state])}">${esc(g.state_label || g.state)}</span>${s.edit ? `<button data-toggle>${t('mark')}</button>` : ''}</div>
