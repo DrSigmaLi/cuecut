@@ -222,6 +222,35 @@ Handing back and approving exist on the page and in the HTTP API, not in the com
 header `X-CueCut-Reviewer` with them and the server refuses the request without it: a tripwire against an agent's
 stray request, not a lock.
 
+## Choices: candidates to preview and pick
+
+Some decisions are not notes: which of four clips goes at 1:12. The agent offers them, the reviewer picks.
+
+The agent writes an offer file and names it in review.json (`"choices": "choices.json"`):
+
+```json
+{"slots": [
+  {"id": "B03", "t": 72.0, "t2": 78.5, "label": "A harbour at dawn",
+   "need": "boats leaving, early light", "why": "two libraries searched", "placeholder": true,
+   "candidates": [
+     {"id": "lib:1042", "title": "Boats leaving the harbour", "kind": "video",
+      "thumb": "https://...jpg", "preview": "cand/1042.mp4", "start": 2.5,
+      "source": "https://...", "facts": ["1920x1080", "12 s", "licence ok"], "recommended": true}]}]}
+```
+
+The page shows the spots in a **Choices** tab and as a lane under the notes on the timeline, coloured by state:
+**to pick**, **picked** (the agent's move), **in the cut** (`settled` names the candidate the cut uses), or no
+candidates. **Preview** plays a candidate over the player from `start`; **Pick** records it in
+`.review/picks.json` and the feed (`choice.picked`). A pick the cut does not use yet counts toward **Hand back**
+like an open note, and `cuecut notes <folder> wait` lists it as `PICK B03 -> lib:1042`; the agent puts the file
+into the cut and writes `"settled": "lib:1042"` on the spot. **Approve** waits until no spot is open or picked.
+
+`thumb` and `preview` are an http(s) URL, a path inside the folder (or its root), or an absolute path inside a
+**choice folder**: `"choice_dirs": ["/media/library"]` in `~/.cuecut/config.json`, or in review.json once the folder
+is trusted (`cuecut trust <folder>`), since a folder from someone else must not expose your disk.
+`cuecut notes <folder> choices [--state picked] [--json]` lists the spots. CueCut never downloads or applies a
+candidate: what a pick means is the agent's business.
+
 ## Hub
 
 ```bash
@@ -254,7 +283,8 @@ CueCut defines the round and leaves the agent to you. The contract is
 - **Gates.** `{"name": "loudness", "before": ["approve"], "run": [...]}` refuses the step unless it exits 0.
 - **Where.** `~/.cuecut/config.json` for every folder. A folder's own `review.json` too, but its hooks and gates
   run only after `cuecut trust <folder>`.
-- **Python.** `from cuecut import api`: `open_folder`, then `notes`, `start`, `reply`, `ready`, `wait`, `events`.
+- **Python.** `from cuecut import api`: `open_folder`, then `notes`, `start`, `reply`, `ready`, `wait`, `events`,
+  `choices`, `pending_picks`.
 - **Hub.** `--meta`, and columns from an installed package (`cuecut.hub_columns`).
 
 [`examples/agent_loop.py`](examples/agent_loop.py) is a stand-in agent in 30 lines;

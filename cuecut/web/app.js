@@ -8,6 +8,7 @@ const S = {
   cfg: null, state: null, player: null, cues: [], rows: [], stats: null, lang: 'en', peaks: null,
   notes: [], filter: 'all', search: '', loop: false, sel: null, view: null, composing: null, editing: null,
   tab: 'notes', round: null, autoNote: true,
+  choices: [], chFilter: 'all', chProblem: null, chExpanded: new Set(), previewing: null,
 };
 try { S.autoNote = localStorage.getItem('cuecut-autonote') !== '0'; } catch { /* storage blocked: on */ }
 
@@ -217,7 +218,8 @@ async function poll() {
     if (st.cues !== prev.cues) await loadCues();
     if (st.audio !== prev.audio) await loadPeaks();
     if (st.notes !== prev.notes) await loadNotes(true);
-    if (st.notes !== prev.notes || st.round !== prev.round || st.media !== prev.media) await loadRound();
+    if (st.choices !== prev.choices) await loadChoices();
+    if (st.notes !== prev.notes || st.round !== prev.round || st.media !== prev.media || st.choices !== prev.choices) await loadRound();
   } catch { /* server restarting */ }
   setTimeout(poll, 1500);
 }
@@ -259,7 +261,8 @@ function renderRound() {
     hb.disabled = !r.added;
   } else {
     line = t('yourMove') + (r.to_check ? ` · ${tf('toCheck', {n: r.to_check})}` : '');
-    hb.textContent = r.open_notes ? tf('handBackN', {n: r.open_notes}) : t('handBack');
+    const items = r.open_notes + (r.picked_choices || 0);
+    hb.textContent = !items ? t('handBack') : r.picked_choices ? tf('handBackItems', {n: items}) : tf('handBackN', {n: items});
     if (r.message) msg = `${t('agentSays')}: ${r.message}`;
     else if (r.approved && !r.approved.current) msg = t('earlier');
   }
@@ -269,7 +272,9 @@ function renderRound() {
     .filter(Boolean).join('\n');
   ap.textContent = t('approve');
   ap.disabled = !r.approve_allowed;
-  ap.title = r.open_notes ? tf('approveBlocked', {n: r.open_notes}) : '';
+  const blockedChoices = (r.open_choices || 0) + (r.picked_choices || 0);
+  ap.title = [r.open_notes ? tf('approveBlocked', {n: r.open_notes}) : '',
+    blockedChoices ? tf('approveBlockedChoices', {n: blockedChoices}) : ''].filter(Boolean).join(' · ');
   ro.textContent = t('withdraw');
   box.dataset.turn = r.turn;
 }
@@ -312,6 +317,7 @@ function openComposer(note = null, at = null) {
 }
 // play again: a new note bar left empty closes, so seeking to look is not a commitment to write
 function playOn() {
+  if (S.previewing) closePreview();
   const c = S.composing;
   if (c && !c.id && !$('note-text').value.trim() && !$('note-suggest').value.trim()) closeComposer();
   S.player?.play();
@@ -472,12 +478,181 @@ function renderStats() {
 function switchTab(name) {
   S.tab = name;
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === name);
-  for (const p of ['notes', 'cues', 'stats']) $(`pane-${p}`).hidden = p !== name;
+  for (const p of ['notes', 'choices', 'cues', 'stats']) $(`pane-${p}`).hidden = p !== name;
+}
+
+// ------------------------------------------------------------------------------------------------ choices
+// Spots in the cut where the agent offers candidates (footage, a photo, a sound). The reviewer previews them over
+// the player and picks one; the pick goes to the agent with the hand-back, and the agent puts it into the cut.
+const CH_STATES = ['open', 'picked', 'settled', 'none'];
+const CH_LABEL = {open: 'chOpen', picked: 'chPicked', settled: 'chSettled', none: 'chNone'};
+async function loadChoices() {
+  if (!S.cfg.choices) return;
+  const body = await api('/api/choices').catch((e) => ({slots: [], problem: e.message}));
+  S.choices = body.slots || [];
+  S.chProblem = body.problem || null;
+  // open and picked spots show their candidates; a settled one opens on a click
+  for (const s of S.choices) if (s.state === 'open' || s.state === 'picked') S.chExpanded.add(s.id);
+  renderChoices();
+  drawTimeline();
+}
+const candOf = (s, id) => s.candidates.find((c) => c.id === id);
+function renderChoices() {
+  const tab = $('choicestab');
+  tab.hidden = !S.cfg?.choices;
+  if (tab.hidden) return;
+  const open = S.choices.filter((s) => s.state === 'open').length;
+  $('choicecount').textContent = open || '';
+  const fbox = $('chfilters');
+  fbox.textContent = '';
+  for (const f of ['all', 'open', 'picked', 'settled']) {
+    const n = f === 'all' ? S.choices.length : S.choices.filter((s) => s.state === f).length;
+    const b = el('button', S.chFilter === f ? 'on' : '', `${t(f === 'all' ? 'chAll' : CH_LABEL[f])} ${n}`);
+    b.onclick = () => { S.chFilter = f; renderChoices(); };
+    fbox.append(b);
+  }
+  const list = $('choices');
+  list.textContent = '';
+  if (S.chProblem) list.append(el('div', 'ch-problem', `${t('chProblem')}: ${S.chProblem}`));
+  const shown = S.choices.filter((s) => (S.chFilter === 'all' || s.state === S.chFilter)
+    && (matches(s.label) || matches(s.need) || matches(s.id) || s.candidates.some((c) => matches(c.title))));
+  if (!shown.length) { list.append(el('div', 'empty', t('noChoices'))); return; }
+  for (const s of shown) list.append(slotCard(s));
+}
+function slotCard(s) {
+  const card = el('div', `slot st-${s.state}`);
+  card.dataset.id = s.id;
+  const head = el('div', 'slot-head');
+  const tc = el('button', 'tc', s.t2 != null ? `${fmt(s.t)} – ${fmt(s.t2)}` : fmt(s.t));
+  tc.onclick = (e) => { e.stopPropagation(); S.player?.seek(s.t); drawTimeline(); };
+  const label = el('b');
+  highlight(label, s.label || s.id, S.search);
+  head.append(tc, el('span', null, s.id), label, el('span', `pill ch-${s.state}`, t(CH_LABEL[s.state])));
+  head.onclick = () => { S.chExpanded.has(s.id) ? S.chExpanded.delete(s.id) : S.chExpanded.add(s.id); renderChoices(); };
+  card.append(head);
+  if (!S.chExpanded.has(s.id)) return card;
+  const line = (k, v) => { if (!v) return; const d = el('div', 'slot-text'); d.append(el('b', null, `${t(k)}: `)); highlight(d, String(v), S.search); card.append(d); };
+  line('chNeed', s.need);
+  line('chWhy', s.why);
+  if (s.current || s.placeholder) line('chNow', [s.current, s.placeholder ? `(${t('chPlaceholder')})` : ''].filter(Boolean).join(' '));
+  if (s.pick) {
+    const c = candOf(s, s.pick.candidate);
+    const name = c?.title || s.pick.candidate;
+    if (s.pick.gone) card.append(el('div', 'slot-wait', tf('chGone', {c: name})));
+    else if (s.state === 'picked') card.append(el('div', 'slot-wait', tf('chWaitAgent', {c: name})));
+  }
+  if (s.candidates.length) {
+    const grid = el('div', 'cands');
+    for (const c of s.candidates) grid.append(candCard(s, c));
+    card.append(grid);
+  }
+  if (s.pick) {
+    const acts = el('div', 'slot-actions');
+    const b = el('button', 'ghost', t('chUnpick'));
+    b.onclick = () => pickChoice(s, null);
+    acts.append(b);
+    card.append(acts);
+  }
+  return card;
+}
+function candCard(s, c) {
+  const picked = s.pick?.candidate === c.id, settled = s.settled === c.id;
+  const box = el('div', 'cand' + (picked ? ' picked' : '') + (settled ? ' settled' : ''));
+  const th = el('div', 'thumb');
+  if (c.thumbUrl) th.style.backgroundImage = `url("${c.thumbUrl.replace(/"/g, '%22')}")`;
+  else if (c.kind === 'image' && c.previewUrl) th.style.backgroundImage = `url("${c.previewUrl.replace(/"/g, '%22')}")`;
+  else th.append(c.kind === 'audio' ? '♪' : c.kind || '—');
+  if (c.recommended) th.append(el('span', 'badge', t('chRecommended')));
+  if (c.previewUrl) {
+    const pb = el('button', 'play', c.kind === 'image' ? '⤢' : '▶');
+    pb.title = t('chPreview');
+    th.append(pb);
+    th.onclick = () => openPreview(s, c);
+  } else th.title = t('chNoPreview');
+  box.append(th);
+  const body = el('div', 'body');
+  const ttl = el('div', 'ttl');
+  highlight(ttl, c.title || c.id, S.search);
+  body.append(ttl);
+  if (c.facts?.length) body.append(el('div', 'facts', c.facts.join(' · ')));
+  if (c.note) body.append(el('div', 'cnote', c.note));
+  const row = el('div', 'row');
+  const pick = el('button', picked ? 'picked' : 'primary', picked ? t('chPickedBtn') : t('chPick'));
+  pick.onclick = () => pickChoice(s, picked ? null : c.id);
+  row.append(pick);
+  if (c.source && /^https?:\/\//.test(c.source)) {
+    const a = el('a', null, `${t('chSource')} ↗`);
+    a.href = c.source; a.target = '_blank'; a.rel = 'noreferrer noopener';
+    row.append(a);
+  }
+  body.append(row);
+  box.append(body);
+  return box;
+}
+async function pickChoice(s, candidate) {
+  try {
+    const r = await fetch('/api/choices', {method: 'POST', body: JSON.stringify({slot: s.id, candidate}),
+      headers: {'Content-Type': 'application/json', 'X-CueCut-Reviewer': 'page'}});
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || `${r.status}`);
+    const c = candidate && candOf(s, candidate);
+    toast(candidate ? tf('chPickedToast', {c: c?.title || candidate, s: s.label || s.id}) : t('chUnpickedToast'));
+    if (S.previewing) closePreview();
+    await loadChoices();
+    await loadRound();
+  } catch (e) { toast(`${t('error')}: ${e.message}`, true); }
+}
+// The preview covers the player: the cut pauses at the spot, the candidate plays from its in-point, and closing it
+// leaves the cut where it was. Nothing is written by a preview.
+function openPreview(s, c) {
+  const box = $('cpreview');
+  S.player?.pause();
+  S.player?.seek(s.t);
+  box.textContent = '';
+  const bar = el('div', 'cp-bar');
+  bar.append(el('span', null, `${s.label || s.id} · ${c.title || c.id}`));
+  const picked = s.pick?.candidate === c.id;
+  if (!picked) {
+    const pb = el('button', 'primary', t('chPickThis'));
+    pb.onclick = () => pickChoice(s, c.id);
+    bar.append(pb);
+  }
+  const x = el('button', 'ghost', '✕');
+  x.title = t('chClose');
+  x.onclick = closePreview;
+  bar.append(x);
+  const media = el('div', 'cp-media');
+  if (c.kind === 'image') {
+    const img = el('img'); img.src = c.previewUrl; img.alt = c.title || c.id; media.append(img);
+  } else {
+    const m = el(c.kind === 'audio' ? 'audio' : 'video');
+    m.src = c.previewUrl; m.controls = true; m.autoplay = true; m.playsInline = true;
+    if (c.start) m.addEventListener('loadedmetadata', () => { m.currentTime = c.start; }, {once: true});
+    media.append(m);
+  }
+  box.append(bar, media);
+  box.hidden = false;
+  S.previewing = {slot: s.id, cand: c.id};
+}
+function closePreview() {
+  const box = $('cpreview');
+  for (const m of box.querySelectorAll('video, audio')) m.pause();
+  box.textContent = '';
+  box.hidden = true;
+  S.previewing = null;
+}
+function showSlot(s) {
+  S.chExpanded.add(s.id);
+  if (S.chFilter !== 'all' && S.chFilter !== s.state) S.chFilter = 'all';
+  switchTab('choices');
+  renderChoices();
+  const card = document.querySelector(`.slot[data-id="${CSS.escape(s.id)}"]`);
+  if (card) { card.scrollIntoView({block: 'nearest'}); card.classList.add('here'); setTimeout(() => card.classList.remove('here'), 1500); }
 }
 
 // ------------------------------------------------------------------------------------------------ timeline
 // Rows of the timeline canvas, in CSS px; .timeline's height in style.css is the last row's end plus 3.
-const TL = {wave: [13, 47], cue: [50, 60], note: [63, 79]};
+const TL = {wave: [13, 47], cue: [50, 60], note: [63, 79], choice: [82, 95]};
 function viewRange() {
   const d = S.player?.duration() || S.peaks?.duration || 0;
   if (!S.view || S.view[1] <= S.view[0] || S.view[1] > d + 1) S.view = [0, d];
@@ -542,6 +717,25 @@ function drawTimeline() {
     if (n.t2 != null) { g.globalAlpha = 0.35; g.fillRect(x0, y0, Math.max(2, x1 - x0), y1 - y0); g.globalAlpha = 1; }
     g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + 6, y0 + 8); g.lineTo(x0, y1); g.lineTo(x0 - 6, y0 + 8); g.fill();
   }
+  // choices: one block per spot, coloured by whose move it is
+  $('timeline').classList.toggle('has-choices', S.choices.length > 0);
+  if (S.choices.length) {
+    const [y0, y1] = TL.choice;
+    g.font = '10px system-ui'; g.textBaseline = 'middle';
+    for (const s of S.choices) {
+      const x0 = xOf(s.t, w), x1 = Math.max(x0 + 8, s.t2 != null ? xOf(s.t2, w) : x0 + 8);
+      if (x1 < 0 || x0 > w) continue;
+      g.fillStyle = col(`--ch-${s.state}`) || col('--open');
+      g.globalAlpha = s.state === 'settled' || s.state === 'none' ? 0.55 : 0.9;
+      g.fillRect(x0, y0, x1 - x0, y1 - y0);
+      g.globalAlpha = 1;
+      if (x1 - x0 > 28) {
+        g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip();
+        g.fillStyle = '#000'; g.fillText(s.label || s.id, x0 + 3, (y0 + y1) / 2 + 0.5);
+        g.restore();
+      }
+    }
+  }
   // selection and playhead
   if (S.sel) {
     g.fillStyle = col('--sel');
@@ -565,7 +759,11 @@ function timelineEvents() {
   const box = $('timeline'), tip = $('tip');
   let down = null;
   const pos = (e) => { const r = box.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top, w: r.width}; };
-  const noteNear = (x, y, w) => (y >= TL.note[0] - 4 ? S.notes.find((n) => Math.abs(xOf(n.t, w) - x) < 7) : null);
+  const noteNear = (x, y, w) => (y >= TL.note[0] - 4 && y < TL.choice[0] - 1 ? S.notes.find((n) => Math.abs(xOf(n.t, w) - x) < 7) : null);
+  const slotNear = (x, y, w) => (S.choices.length && y >= TL.choice[0] - 1 ? S.choices.find((s) => {
+    const x0 = xOf(s.t, w), x1 = Math.max(x0 + 8, s.t2 != null ? xOf(s.t2, w) : x0 + 8);
+    return x >= x0 - 2 && x <= x1 + 2;
+  }) : null);
   // A plain drag moves the playhead, as a progress bar does; Shift+drag selects a range (for a note or a loop).
   const scrub = (p) => { const d = S.player?.duration() || 0; S.player?.seek(Math.min(Math.max(0, sOf(p.x, p.w)), d)); };
   box.addEventListener('pointerdown', (e) => {
@@ -575,9 +773,10 @@ function timelineEvents() {
   });
   box.addEventListener('pointermove', (e) => {
     const p = pos(e), s = sOf(p.x, p.w);
-    const n = noteNear(p.x, p.y, p.w), c = cueAt(s);
+    const n = noteNear(p.x, p.y, p.w), c = cueAt(s), sl = slotNear(p.x, p.y, p.w);
     tip.style.display = 'block';
-    tip.textContent = n ? `${n.id}: ${n.text}` : `${fmt(s)}${c ? `  ${paceOf(c)}  ${c.text}` : ''}`;
+    tip.textContent = sl ? `${sl.id} · ${t(CH_LABEL[sl.state])} · ${sl.label || ''}`
+      : n ? `${n.id}: ${n.text}` : `${fmt(s)}${c ? `  ${paceOf(c)}  ${c.text}` : ''}`;
     // Place after the text is set, from the tip's real width: a tip that sticks out past
     // the page's right edge adds a horizontal scrollbar, which shrinks the player, which
     // moves the pointer, which removes the scrollbar again -- a flicker loop.
@@ -597,7 +796,12 @@ function timelineEvents() {
   box.addEventListener('pointerup', (e) => {
     const p = pos(e);
     let noteAt = null;  // where the note bar opens, when a click or drag ended on the timeline
-    if (down && !down.moved) {
+    const sl = down && !down.moved ? slotNear(p.x, p.y, p.w) : null;
+    if (sl) {
+      S.sel = null; updateSel();
+      S.player?.seek(sl.t);
+      showSlot(sl);
+    } else if (down && !down.moved) {
       const n = noteNear(p.x, p.y, p.w);
       S.sel = null; updateSel();
       const s = Math.min(Math.max(0, sOf(p.x, p.w)), S.player?.duration() || 0);
@@ -715,7 +919,8 @@ function keys(e) {
   const p = S.player;
   if (!p) return;
   const k = e.key;
-  if (k === ' ') { e.preventDefault(); p.playing() ? p.pause() : playOn(); }
+  if (k === ' ' && S.previewing) { e.preventDefault(); const m = $('cpreview').querySelector('video, audio'); if (m) (m.paused ? m.play() : m.pause()); }
+  else if (k === ' ') { e.preventDefault(); p.playing() ? p.pause() : playOn(); }
   else if (k === 'n' || k === 'N') { e.preventDefault(); openComposer(); }
   else if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); stepBy(e); }
   else if (k === '[' || k === ']') {
@@ -726,7 +931,7 @@ function keys(e) {
   } else if (k === 'l' || k === 'L') { S.loop = !S.loop; $('loopbtn').classList.toggle('on', S.loop); }
   else if (k === '/') { e.preventDefault(); $('search').focus(); }
   else if (k === '?') $('help').showModal();
-  else if (k === 'Escape') { S.sel = null; updateSel(); drawTimeline(); }
+  else if (k === 'Escape') { if (S.previewing) closePreview(); else { S.sel = null; updateSel(); drawTimeline(); } }
 }
 
 // ------------------------------------------------------------------------------------------------ static text
@@ -738,7 +943,7 @@ function applyText() {
   const tb = $('helptable');
   tb.textContent = '';
   for (const [key, what] of t('helpBody')) { const tr = el('tr'); tr.append(el('td', null, key), el('td', null, what)); tb.append(tr); }
-  if (S.cfg) { renderNotes(); renderCues(); renderStats(); renderRound(); }
+  if (S.cfg) { renderNotes(); renderChoices(); renderCues(); renderStats(); renderRound(); }
 }
 
 // ------------------------------------------------------------------------------------------------ start
@@ -750,7 +955,8 @@ async function main() {
   $('title').textContent = S.cfg.title;
   $('medianame').textContent = S.cfg.mediaName || (S.cfg.mode === 'text' ? S.cfg.cues || 'text' : 'remotion');
   await mountPlayer();
-  await Promise.all([loadCues(), loadPeaks(), loadNotes(), loadRound()]);
+  await Promise.all([loadCues(), loadPeaks(), loadNotes(), loadChoices(), loadRound()]);
+  renderChoices();
   timelineEvents();
   // One round action at a time. The button gives up focus first: a confirm dialog answered with Space leaves the
   // key-up to the page, and a focused button takes that key-up as a second click, which asked again.
@@ -779,7 +985,7 @@ async function main() {
   $('composer').onsubmit = (e) => { e.preventDefault(); saveComposer(); };
   $('note-cancel').onclick = closeComposer;
   for (const b of $('tabs').children) b.onclick = () => switchTab(b.dataset.tab);
-  $('search').addEventListener('input', () => { S.search = $('search').value.trim().toLowerCase(); renderNotes(); renderCues(); });
+  $('search').addEventListener('input', () => { S.search = $('search').value.trim().toLowerCase(); renderNotes(); renderChoices(); renderCues(); });
   $('search').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     const c = S.cues.find((x) => matches(x.text)) || S.notes.find((n) => matches(n.text));

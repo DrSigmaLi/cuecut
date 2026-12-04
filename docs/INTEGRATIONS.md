@@ -37,12 +37,14 @@ Every change to a folder's notes or round is one JSON line in `<folder>/.review/
 | `note.created` | the whole note |
 | `note.updated` | `{"changed": {field: new value}}` |
 | `note.deleted` | `{}` |
-| `round.handback` | `{"open": [note ids]}`: the reviewer handed the round back |
+| `round.handback` | `{"open": [note ids]}`: the reviewer handed the round back; with choices also `"picks": [{"slot", "candidate"}]`, the picks not in the cut yet (absent when there are none) |
 | `round.pickup` | `{"by": "wait" \| "start" \| "reply"}`: the agent picked it up |
 | `round.ready` | `{"message": "..."}`: the agent returned the turn |
 | `round.approved` | `{"signature": "...", "files": [{"path", "size", "sha256"}]}` |
 | `round.reopened` | `{"reason": "reviewer"}`: the reviewer withdrew an approval |
 | `gate.failed` | `{"gate", "before", "exit", "output"}`: a gate refused a step; nothing else changed |
+| `choice.picked` | `{"slot", "candidate", "previous", "label"}`: the reviewer picked a candidate (README, "Choices"); `note` is null |
+| `choice.cleared` | `{"slot", "previous"}`: the reviewer withdrew a pick |
 
 An approval that stops counting because a file changed writes no event; `round` shows it (`approved.current` is
 false).
@@ -145,6 +147,8 @@ for ev in f.events(since=cursor):            # the event feed
 | `Folder.add(t, text, ...)`, `.start(id)`, `.reply(id, text, done=False)`, `.set_status(id, status)` | write notes; `start` and `reply` pick up a waiting hand-back |
 | `Folder.round()`, `.ready(message="")`, `.wait(timeout=None)` | the round |
 | `Folder.events(since=0)`, `.last_seq()` | the feed |
+| `Folder.choices()`, `.pending_picks()` | the spots offered (each with `state`: open, picked, settled, none, and `pick`), and the picks the cut does not use yet |
+| `Folder.record_pick(slot, candidate, by=...)` | record a pick the reviewer made elsewhere (an earlier tool), so the page shows it |
 | `Folder.serve(port=8791, lan=False, idle_exit=0)` | serve the page |
 | `submit(path, title=None, ready=False, meta=None)` | add the folder to the hub |
 | `lan_token()` | the token for LAN access |

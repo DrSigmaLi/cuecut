@@ -9,7 +9,7 @@
 <body>
 <main class="desk">
   <section class="stage">
-    <div class="player" id="player"></div>
+    <div class="player" id="player"><div class="cpreview" id="cpreview" hidden></div></div>
     <div class="transport">
       <button id="playbtn" class="play" aria-label="play">▶</button>
       <span class="clock"><span id="now">0:00.0</span> / <span id="dur">0:00.0</span></span>
@@ -43,12 +43,17 @@
     </header>
     <nav class="tabs" id="tabs">
       <button data-tab="notes" class="on"><span data-t="notes"></span> <span class="count" id="opencount"></span></button>
+      <button data-tab="choices" id="choicestab" hidden><span data-t="choices"></span> <span class="count" id="choicecount"></span></button>
       <button data-tab="cues"><span data-t="cues"></span></button>
       <button data-tab="stats"><span data-t="stats"></span></button>
     </nav>
     <div class="pane" id="pane-notes">
       <div class="filters" id="filters"></div>
       <div class="list" id="notes"></div>
+    </div>
+    <div class="pane" id="pane-choices" hidden>
+      <div class="filters" id="chfilters"></div>
+      <div class="list" id="choices"></div>
     </div>
     <div class="pane" id="pane-cues" hidden><div class="list" id="cues"></div></div>
     <div class="pane" id="pane-stats" hidden><div id="stats"></div></div>

@@ -109,6 +109,16 @@ export const durationInFrames = (props: Props) => 30 * props.seconds;   // 或�
 
 交回和通过只在页面和 HTTP API 里有，命令行里没有。页面发这两个请求时带 `X-CueCut-Reviewer` 这个 header，没有它服务器会拒绝：这是防 agent 误发请求的绊线，不是锁。
 
+## 候选：预览并挑选素材
+
+有些决定不是标注：1:12 这里用四段素材里的哪一段。agent 提供候选，审片人挑。
+
+agent 写一个候选文件（offer），在 review.json 里用 `"choices": "choices.json"` 指向它；每个位置（slot）有时间、说明和若干候选，每个候选有缩略图、预览、简短信息和来源链接，格式见英文 README 的 "Choices"。
+
+页面在 **候选** 标签页和时间轴标注下方的一条轨道上显示这些位置，按状态着色：**待选**、**已选·待套用**（轮到 agent）、**已用上**（`settled` 写的是片子现在用的候选）、无候选。**预览** 在播放器上方从 `start` 播放候选；**选这个** 把选择记进 `.review/picks.json` 和事件流（`choice.picked`）。还没放进片子的选择和未关闭的标注一样计入 **交回**，`cuecut notes <folder> wait` 会列出 `PICK B03 -> <候选>`；agent 把文件放进片子后，在这个位置写上 `"settled"`。还有待选或待套用的位置时不能 **通过**。
+
+`thumb` 和 `preview` 可以是 http(s) 链接、文件夹（或其 root）里的路径，或 **候选文件夹**（`choice_dirs`）里的绝对路径。候选文件夹写在 `~/.cuecut/config.json`，或写在 review.json 并运行 `cuecut trust <folder>`。CueCut 不下载、也不套用任何候选：选了之后怎么做是 agent 的事。
+
 ## 接入你自己的 agent
 
 CueCut 只定义审片轮次，不内置任何 agent 客户端；接入点见 [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)（英文，integration API 第 1 版）：

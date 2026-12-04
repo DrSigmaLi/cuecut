@@ -20,13 +20,17 @@ Kinds and their data:
     note.created     the whole note
     note.updated     {"changed": {field: new value, ...}}
     note.deleted     {}
-    round.handback   {"open": [note ids]}                         the reviewer handed the round back
+    round.handback   {"open": [note ids], "picks": [{slot, candidate}]}   the reviewer handed the round back;
+                     picks: the choices picked and not yet in the cut
     round.pickup     {"by": "wait" | "start" | "reply"}           the agent picked the hand-back up
     round.ready      {"message": "..."}                           the agent returned the turn
     round.approved   {"signature": "...", "files": [{path, size, sha256}]}
     round.reopened   {"reason": "reviewer"}                       the reviewer withdrew an approval
     gate.failed      {"gate": name, "before": "ready" | "approve", "exit": code or null, "output": "..."}
                      a gate (hooks.py) refused the step; nothing else changed
+    choice.picked    {"slot": id, "candidate": id, "previous": id or null, "label": "..."}
+                     the reviewer picked a candidate for a spot in the cut (choices.py); the agent applies it
+    choice.cleared   {"slot": id, "previous": id}                 the reviewer withdrew a pick
 
 An approval that stops counting because a file changed writes no event: `cuecut notes <folder> round` shows it
 (`approved.current` is false). Follow the feed from a cursor (`cuecut notes <folder> tail --json --since <seq>`) to
@@ -51,6 +55,8 @@ KINDS = {
     "round.approved": ("signature", "files"),
     "round.reopened": ("reason",),
     "gate.failed": ("gate", "before", "exit", "output"),
+    "choice.picked": ("slot", "candidate", "previous"),
+    "choice.cleared": ("slot", "previous"),
 }
 FILE = "events.jsonl"
 

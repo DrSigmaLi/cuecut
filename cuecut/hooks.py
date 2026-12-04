@@ -81,7 +81,10 @@ def home_config() -> dict:
 
 def signature(cfg) -> str:
     """What `cuecut trust` vouches for: the folder's hooks and gates exactly as review.json gives them."""
-    body = json.dumps({"hooks": cfg.hooks, "gates": cfg.gates}, sort_keys=True, ensure_ascii=False)
+    what = {"hooks": cfg.hooks, "gates": cfg.gates}
+    if cfg.choice_dirs:  # only when set: a folder trusted before choice_dirs existed keeps its trust
+        what["choice_dirs"] = cfg.choice_dirs
+    body = json.dumps(what, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
@@ -109,13 +112,17 @@ def _key(cfg) -> str:
     return cfg.folder.resolve().as_posix()
 
 
+def _asks_trust(cfg) -> bool:
+    return bool(cfg.hooks or cfg.gates or cfg.choice_dirs)
+
+
 def is_trusted(cfg) -> bool:
-    return bool(cfg.hooks or cfg.gates) and _trusted().get(_key(cfg)) == signature(cfg)
+    return _asks_trust(cfg) and _trusted().get(_key(cfg)) == signature(cfg)
 
 
 def untrusted(cfg) -> bool:
-    """True when the folder defines hooks or gates that will not run until it is trusted."""
-    return bool(cfg.hooks or cfg.gates) and not is_trusted(cfg)
+    """True when the folder defines hooks, gates or choice_dirs that do not apply until it is trusted."""
+    return _asks_trust(cfg) and not is_trusted(cfg)
 
 
 def trust(cfg) -> str:

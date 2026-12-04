@@ -87,6 +87,23 @@ def cmd_notes(a) -> int:
             if what == "handback":
                 for n in f.notes("open,doing"):
                     print(_line(n))
+                for p in f.pending_picks():
+                    print(f"PICK {p['slot']} -> {p['candidate']}")
+            return 0
+        if a.action == "choices":
+            slots = f.choices()
+            if a.state:
+                slots = [s for s in slots if s["state"] in a.state.split(",")]
+            if a.json:
+                print(json.dumps(slots, ensure_ascii=False, indent=2))
+            else:
+                for s in slots:
+                    pick = s["pick"]["candidate"] if s["pick"] else ""
+                    print(f"{s['id']:<8} {_fmt_t(s['t'])} {s['state']:<8} {len(s['candidates'])} candidates"
+                          + (f"  pick={pick}" if pick else "") + (f"  settled={s['settled']}" if s.get("settled") else "")
+                          + (f"  {s['label']}" if s.get("label") else ""))
+                if not slots:
+                    print("no choices" + (f" in state {a.state}" if a.state else ""))
             return 0
         if a.action == "ready":
             print(_round_line(f.ready(a.message)))
@@ -191,8 +208,9 @@ def cmd_trust(a) -> int:
         print(f"{hooks.home() / 'config.json'} (yours, always run):")
         print("\n".join(_entry_line(e, w) for w, e in mine) or "  nothing")
     print(f"{cfg.folder / 'review.json'}:")
-    print("\n".join(_entry_line(e, w) for w, e in own) or "  nothing")
-    if not own:
+    print("\n".join([_entry_line(e, w) for w, e in own] + [f"  choice_dirs  {d}  (served read-only to the page)"
+                                                          for d in cfg.choice_dirs]) or "  nothing")
+    if not own and not cfg.choice_dirs:
         return 0
     if a.show:
         print("trusted: these run" if hooks.is_trusted(cfg) else "not trusted: these do not run")
@@ -264,6 +282,9 @@ def build_parser() -> argparse.ArgumentParser:
     x = na.add_parser("ready", help="return the turn to the reviewer")
     x.add_argument("message", nargs="?", default="", help="one line for the reviewer: what changed")
     x = na.add_parser("round", help="whose move it is, and whether the cut is approved")
+    x.add_argument("--json", action="store_true")
+    x = na.add_parser("choices", help="the spots where candidates are offered, and the reviewer's picks")
+    x.add_argument("--state", help="comma-separated: open,picked,settled,none (picked: yours to apply)")
     x.add_argument("--json", action="store_true")
     n.set_defaults(func=cmd_notes)
 

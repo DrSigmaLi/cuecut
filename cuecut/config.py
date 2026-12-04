@@ -13,6 +13,8 @@ review.json (every key optional; paths are relative to the folder, or to `root` 
       "state_dir": ".review",              # where notes.json and events.log live (always relative to this folder)
       "hooks": [...],                      # commands run when something happens (hooks.py); need `cuecut trust`
       "gates": [...],                      # commands that can refuse `ready` or an approval; need `cuecut trust`
+      "choices": "choices.json",           # the agent's offer of candidates for spots in the cut (choices.py)
+      "choice_dirs": ["/media/library"],   # folders outside the review folder an offer may show; need `cuecut trust`
       "remotion": {                        # play a Remotion composition instead of a media file
         "entry": "remotion/Review.tsx",    #   module exporting component, fps, width, height, durationInFrames
         "props": "props.json",             #   input props, reloaded live when the file changes
@@ -70,6 +72,8 @@ class Config:
     watched: list[Path] = field(default_factory=list)
     hooks: list[dict] = field(default_factory=list)  # as review.json gives them; run only once trusted (hooks.py)
     gates: list[dict] = field(default_factory=list)
+    choices: Path | None = None  # the agent's offer file (choices.py); it may not exist yet
+    choice_dirs: list[str] = field(default_factory=list)  # as review.json gives them; used only once trusted
 
     def rel(self, p: Path | None) -> str | None:
         return p.relative_to(self.root).as_posix() if p else None
@@ -139,6 +143,12 @@ def load(folder: str | Path, **over) -> Config:
     cfg.watched = [p for p in (media, audio, cues, rem and rem.props, rem and rem.entry, cfg_file) if p]
     cfg.hooks = entries(doc.get("hooks"), "hooks")
     cfg.gates = entries(doc.get("gates"), "gates")
+    if doc.get("choices"):
+        cfg.choices = inside(root, doc["choices"], "choices")
+    dirs = doc.get("choice_dirs") or []
+    if not (isinstance(dirs, list) and all(isinstance(d, str) for d in dirs)):
+        raise ConfigError("choice_dirs must be a list of folder paths")
+    cfg.choice_dirs = list(dirs)
     return cfg
 
 

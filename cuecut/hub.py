@@ -181,10 +181,12 @@ class Hub:
                     cfg = config_mod.load(folder)
                     rf = api.Folder(cfg)
                     row["counts"] = rf.store.counts()
+                    if cfg.choices:
+                        row["choices"] = rf.picks.counts()
                     row["media"] = cfg.rel(cfg.media) if cfg.media else "remotion"
                     r = rf.round()
                     row["round"] = {k: r[k] for k in ("round", "turn", "handed_back", "taken", "added", "message",
-                                                      "to_check")}
+                                                      "to_check", "open_choices", "picked_choices")}
                     row["round"]["approved"] = r["approved"] and r["approved"]["at"]
                     row["kind"] = mode_of(cfg)
                     # finished: the cut on disk is the one approved (an approval the files moved away from is not)
@@ -192,7 +194,7 @@ class Hub:
                     # the reviewer's move, and there is something to look at: a page submitted as ready, a turn
                     # the agent returned, or notes the agent marked done
                     row["needs_you"] = r["turn"] == "reviewer" and bool(v.get("ready") or r["round"] > 1
-                                                                       or r["to_check"])
+                                                                       or r["to_check"] or r["open_choices"])
                 except (config_mod.ConfigError, ValueError, OSError) as e:
                     row["problem"] = str(e)
             row["columns"] = columns(row)

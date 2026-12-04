@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.5 (2026-12-05)
+
+- **Choices: preview and pick candidates for a spot in the cut.** The agent writes an offer file (named by `choices`
+  in review.json): spots in the cut, each with candidates (footage, a picture, a sound) that have a thumbnail, a
+  preview, short facts and a source link. The page shows them in a **Choices** tab and as a lane under the notes on
+  the timeline; **Preview** plays a candidate over the player from its in-point, **Pick** records the reviewer's
+  choice in `.review/picks.json` and the event feed (`choice.picked`, `choice.cleared`). A pick the cut does not use
+  yet counts toward a hand-back like an open note and is listed by `wait` (`PICK <slot> -> <candidate>`); an open or
+  picked spot blocks an approval. The agent applies a pick and writes `settled` on the spot.
+  `cuecut notes <folder> choices`, `api.Folder.choices()`, `.pending_picks()` and `.record_pick()`.
+  Files outside the review folder can be shown from **choice folders** (`choice_dirs`), which need `cuecut trust`
+  like hooks. See README, "Choices", and docs/INTEGRATIONS.md.
+- **The hub counts choices**: a page lists how many spots are to pick, picked and in the cut, and a folder with spots
+  to pick is under To do.
+- **The demo has choices**: `examples/make_demo.py` writes three spots with generated cards and clips.
+
 ## 0.2.4 (2026-12-05)
 
 - **More room for the picture.** The title bar (title, search, pace, language, help) moved to the top of the side

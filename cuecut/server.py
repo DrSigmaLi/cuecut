@@ -16,10 +16,14 @@ Routes
                        POST {"action": "handback" | "approve" | "reopen"}, the reviewer's steps. The page sends the
                        header X-CueCut-Reviewer with it; a request without the header is refused. That is a tripwire
                        against an agent's stray request, not a lock: approving is the reviewer's by agreement
+  /api/choices         GET the spots where the agent offers candidates, with the reviewer's picks (choices.py);
+                       POST {"slot", "candidate"} records a pick, "candidate": null withdraws it. Reviewer header
+                       required, as for /api/round
+  /choice-files/<n>/<path>   a file of the n-th choice folder (choices.py), for candidate thumbnails and previews
   /files/<path>        a file of the review folder (of its root, when review.json sets one), with Range support;
                        no state folder and no review.json is served
 
-Writes only to the state folder (notes.json, events.log, the bundle).
+Writes only to the state folder (notes.json, picks.json, events.log, the bundle).
 """
 from __future__ import annotations
 
@@ -33,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import api, hooks, lan_gate, media
+from . import api, choices, hooks, lan_gate, media
 from .config import Config
 from .notes import NoteError
 
@@ -121,14 +125,15 @@ class App:
         c = self.cfg
         return {"title": c.title, "mode": self.mode(), "media": self.file_url(c.media), "audio": self.file_url(c.audio),
                 "mediaName": c.rel(c.media), "cues": c.rel(c.cues), "lang": c.lang,
-                "waveform": bool(c.audio), "folder": c.folder.name,
+                "waveform": bool(c.audio), "folder": c.folder.name, "choices": bool(c.choices),
                 "untrusted": hooks.untrusted(c), "trustCmd": f'cuecut trust "{c.folder}"'}
 
     def state_payload(self) -> dict:
         c = self.cfg
         return {"boot": self.boot, "media": _stamp(c.media), "audio": _stamp(c.audio), "cues": _stamp(c.cues),
                 "props": _stamp(c.remotion.props) if c.remotion else 0, "bundle": self.bundle_id,
-                "notes": self.store.version(), "round": self.rounds.version(), "error": self.error}
+                "notes": self.store.version(), "round": self.rounds.version(),
+                "choices": self.folder.picks.version() if c.choices else 0, "error": self.error}
 
     def cues_payload(self) -> list:
         if not self.cfg.cues:
@@ -144,6 +149,12 @@ class App:
         if p and self.cfg.audio_offset:
             p = dict(p, offset=self.cfg.audio_offset)  # the cached peaks stay as they are
         return p
+
+    def choices_payload(self) -> dict:
+        if not self.cfg.choices:
+            return {"slots": [], "problem": None}
+        slots, problem = self.folder.picks.slots(urls=True)
+        return {"slots": slots, "problem": problem}
 
     def props_payload(self) -> dict:
         p = self.cfg.remotion.props if self.cfg.remotion else None
@@ -268,6 +279,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"title": app.cfg.title, "notes": app.store.list(status)}, head=head)
         if path == "/api/round":
             return self.send_json(app.rounds.state(), head=head)
+        if path == "/api/choices":
+            return self.send_json(app.choices_payload(), head=head)
+        if path.startswith("/choice-files/"):
+            index, _, rel = path[len("/choice-files/"):].partition("/")
+            p = choices.choice_file(choices.choice_dirs(app.cfg), index, rel)
+            return self.send_file(p, head) if p else self.send_json({"error": "not found"}, 404, head)
         if path.startswith("/files/"):
             p = self.safe_path(app.cfg.root, path[len("/files/"):])
             # under a root, other review folders may sit beside this one: none of their state folders is served either
@@ -283,6 +300,8 @@ class Handler(BaseHTTPRequestHandler):
         self._touch()
         if urlparse(self.path).path == "/api/round":
             return self._post_round()
+        if urlparse(self.path).path == "/api/choices":
+            return self._post_choice()
         if urlparse(self.path).path != "/api/notes":
             return self.send_json({"error": "not found"}, 404)
         try:
@@ -316,6 +335,21 @@ class Handler(BaseHTTPRequestHandler):
         except api.RoundError as e:
             return self.send_json({"error": str(e)}, 409)
         self.send_json({"error": "action must be handback, approve or reopen"}, 400)
+
+    def _post_choice(self):
+        try:
+            b = self.read_json()
+            if not self.headers.get(REVIEWER_HEADER):
+                return self.send_json({"error": f"picking is done on the page, by the reviewer; the request lacks "
+                                                f"{REVIEWER_HEADER}"}, 403)
+            if not self.app.cfg.choices:
+                return self.send_json({"error": "this folder offers no choices (review.json names no `choices`)"}, 404)
+            cand = b.get("candidate")
+            slot = self.app.folder.picks.pick(str(b.get("slot") or ""), None if cand is None else str(cand),
+                                              by=str(b.get("author") or "reviewer"))
+        except NoteError as e:
+            return self.send_json({"error": str(e)}, 400)
+        self.send_json(slot)
 
     def _note_id(self):
         m = re.fullmatch(r"/api/notes/(n\d+)", urlparse(self.path).path)

@@ -22,6 +22,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Iterator
 
+from . import choices as _choices
 from . import config as _config
 from . import events as _events
 from . import hooks as _hooks
@@ -45,6 +46,8 @@ class Folder:
         self.config = cfg
         self.store = NoteStore(cfg.state_dir, cfg.title, cfg.folder)
         self.rounds = _rounds.for_config(cfg, self.store)
+        self.picks = _choices.Choices(cfg, self.store)
+        self.rounds.choices = self.picks if cfg.choices else None
         _hooks.attach(self)
 
     # ------------------------------------------------------------------ what it is
@@ -93,10 +96,27 @@ class Folder:
     def set_status(self, note_id: str, status: str) -> dict:
         return self.store.update(note_id, status=status)
 
+    # ------------------------------------------------------------------ choices
+    def choices(self) -> list[dict]:
+        """The spots where candidates are offered (choices.py), in time order, each with `state` (open | picked |
+        settled | none) and `pick` ({candidate, at, round, by} or None). [] when review.json names no offer."""
+        return self.picks.slots()[0] if self.config.choices else []
+
+    def record_pick(self, slot: str, candidate: str | None, *, by: str) -> dict:
+        """Record a pick the reviewer made somewhere else (an earlier tool, a message), so the page shows it; `by`
+        says where. candidate None withdraws it. Writes `choice.picked` / `choice.cleared` like a pick on the page.
+        Not for the agent's own preference: that is `recommended` on a candidate in the offer."""
+        return self.picks.pick(slot, candidate, by=by)
+
+    def pending_picks(self) -> list[dict]:
+        """The reviewer's picks the cut does not use yet: [{slot, candidate}]. Apply each, then write `settled`
+        (the candidate id) on its slot in the offer file."""
+        return self.picks.pending() if self.config.choices else []
+
     # ------------------------------------------------------------------ the round
     def round(self) -> dict:
         """Whose move it is: round, turn (reviewer | agent | approved), since, handed_back, taken, message,
-        open_notes, to_check, total_notes, approve_allowed, approved ({at, round, cut, current, files} or None)."""
+        open_notes, to_check, total_notes, open_choices, picked_choices, approve_allowed, approved ({at, round, cut, current, files} or None)."""
         return self.rounds.state()
 
     def ready(self, message: str = "") -> dict:

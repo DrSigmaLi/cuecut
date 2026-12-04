@@ -108,8 +108,12 @@ def _round_text(r: dict) -> dict:
                   f"第 {n} 轮已交回 · " + ("agent 已接手" if r.get("taken") else "等 agent 接手"))
     if r.get("turn") == "approved":
         return zh(f"round {n} approved", f"第 {n} 轮已通过")
-    extra = (f" · {r['to_check']} to check" if r.get("to_check") else "", f" · {r['to_check']} 条待确认" if r.get("to_check") else "")
-    return zh(f"round {n} · your move{extra[0]}", f"第 {n} 轮 · 轮到你{extra[1]}")
+    en, cn = "", ""
+    if r.get("to_check"):
+        en, cn = en + f" · {r['to_check']} to check", cn + f" · {r['to_check']} 条待确认"
+    if r.get("open_choices"):
+        en, cn = en + f" · {r['open_choices']} to pick", cn + f" · {r['open_choices']} 处待选"
+    return zh(f"round {n} · your move{en}", f"第 {n} 轮 · 轮到你{cn}")
 
 
 def tasks(rows: list[dict]) -> dict:
@@ -147,6 +151,11 @@ def pages(rows: list[dict]) -> dict:
             lines.append({"text": zh(f"open {counts.get('open', 0)} · doing {counts.get('doing', 0)} · done "
                                      f"{counts.get('done', 0)}", f"待处理 {counts.get('open', 0)} · 处理中 "
                                      f"{counts.get('doing', 0)} · 已处理 {counts.get('done', 0)}"), "tone": "muted"})
+        ch = r.get("choices")
+        if ch and any(ch.values()):
+            lines.append({"text": zh(f"choices: to pick {ch['open']} · picked {ch['picked']} · in the cut {ch['settled']}",
+                                     f"候选：待选 {ch['open']} · 已选待套用 {ch['picked']} · 已用上 {ch['settled']}"),
+                          "tone": "wait" if ch["open"] else "muted"})
         if rd:
             lines.append({"text": _round_text(rd), "tone": "wait" if r.get("needs_you") else "done" if r.get("done") else "muted"})
         for c in r.get("columns") or []:

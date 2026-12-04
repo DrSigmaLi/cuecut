@@ -69,6 +69,18 @@ class RoundStore:
         self.path = notes.dir / "round.json"
         # set by api.Folder: runs the gates of a step, returns None or (gate name, exit code, output)
         self.gates: Callable[[str, str], tuple[str, int | None, str] | None] | None = None
+        # set by api.Folder: the choices (choices.py) of the folder, or None when it offers none
+        self.choices = None
+
+    def _choice_counts(self) -> tuple[list[dict], dict]:
+        if not self.choices:
+            return [], {"open": 0, "picked": 0}
+        slots = self.choices.slots()[0]
+        counts = {"open": 0, "picked": 0}
+        for s in slots:
+            if s["state"] in counts:
+                counts[s["state"]] += 1
+        return [{"slot": s["id"], "candidate": s["pick"]["candidate"]} for s in slots if s["state"] == "picked"], counts
 
     # ------------------------------------------------------------------ io
     def _load(self) -> dict:
@@ -113,8 +125,10 @@ class RoundStore:
         return [n for n in notes if n.get("status") in ACTIVE]
 
     @staticmethod
-    def _signature(active: list[dict]) -> str:
+    def _signature(active: list[dict], picks: list[dict] | None = None) -> str:
         rows = sorted((n["id"], n.get("text", ""), n.get("suggest", ""), n.get("t"), n.get("t2")) for n in active)
+        if picks:  # only when there are any: a hand-back made before choices existed keeps its signature
+            rows.append(sorted((p["slot"], p["candidate"]) for p in picks))
         return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode("utf-8")).hexdigest()
 
     def _still_approved(self, approved: dict | None) -> bool:
@@ -134,13 +148,18 @@ class RoundStore:
             turn = "reviewer"  # the cut changed after it was approved
         hb = doc["handback"] if turn == "agent" else None
         added = [n["id"] for n in active if n["id"] not in hb["open"]] if hb else []
+        picks, cc = self._choice_counts()
+        if hb:
+            added += [p["slot"] for p in picks if p not in (hb.get("picks") or [])]
         return {
             "round": doc["round"], "turn": turn, "since": doc["since"],
             "handed_back": hb["at"] if hb else None, "taken": doc["taken"] if hb else None,
             "added": len(added), "message": doc["message"],
             "open_notes": len(active), "to_check": sum(1 for n in notes if n.get("status") == "done"),
             "total_notes": len(notes),
-            "approve_allowed": turn != "approved" and not active and bool(self._files()),
+            "open_choices": cc["open"], "picked_choices": cc["picked"],
+            "approve_allowed": turn != "approved" and not active and not cc["open"] and not cc["picked"]
+            and bool(self._files()),
             "approved": approved and {"at": approved["at"], "round": approved["round"],
                                       "cut": approved["signature"][:12], "current": current,
                                       "files": [{"path": f["path"], "sha256": f["sha256"]} for f in approved["files"]]},
@@ -169,7 +188,8 @@ class RoundStore:
             if doc["turn"] == "approved" and self._still_approved(doc["approved"]):
                 raise RoundError("this cut is approved; withdraw the approval before handing it back")
             active = self._active(self.notes.load()["notes"])
-            sig = self._signature(active)
+            picks = self._choice_counts()[0]
+            sig = self._signature(active, picks)
             if doc["turn"] == "agent" and doc["handback"] and doc["handback"]["signature"] == sig:
                 made = False
             else:
@@ -177,10 +197,14 @@ class RoundStore:
                 if doc["turn"] != "agent":
                     doc["turn"], doc["since"] = "agent", stamp
                 doc["handback"] = {"at": stamp, "signature": sig, "open": [n["id"] for n in active]}
+                if picks:
+                    doc["handback"]["picks"] = picks
                 doc["taken"], doc["approved"] = None, None
                 self._save(doc)
-                self.notes._event("HANDBACK", f"r{doc['round']}", f"open={len(active)}", ev_kind="round.handback",
-                                  rnd=doc["round"], data={"open": doc["handback"]["open"]})
+                self.notes._event("HANDBACK", f"r{doc['round']}", f"open={len(active)}"
+                                  + (f" picks={len(picks)}" if picks else ""), ev_kind="round.handback",
+                                  rnd=doc["round"],
+                                  data={"open": doc["handback"]["open"], **({"picks": picks} if picks else {})})
                 made = True
         return self.state(), made
 
@@ -191,6 +215,10 @@ class RoundStore:
             ids = ", ".join(n["id"] for n in active[:6])
             raise RoundError(f"{len(active)} note(s) still open ({ids}); hand the round back and approve when "
                              "they are handled")
+        cc = self._choice_counts()[1]
+        if cc["open"] or cc["picked"]:
+            raise RoundError(f"{cc['open']} choice(s) still open and {cc['picked']} pick(s) not in the cut yet; "
+                             "pick, hand the round back, and approve once the agent has put them in")
         before = self._stamps()
         if not before:
             raise RoundError("nothing to approve: none of the files this page plays exists")
