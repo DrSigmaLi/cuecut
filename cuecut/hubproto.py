@@ -1,0 +1,314 @@
+"""The hub protocol, version 1 (docs/HUB.md): what `cuecut hub` answers for the page's tabs, and the provider that
+can add to it.
+
+Built from the register's rows (hub.Hub.listing): Tasks from each folder's round, Pages from the folders, Resources
+from this machine. Progress, the detail panel, documents and actions come only from a provider named in the home
+config (`"hub": {"provider": "module:attr"}` or `"path/to/file.py:attr"`), which runs in this process like a hook.
+"""
+from __future__ import annotations
+
+import ctypes
+import importlib
+import importlib.util
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from . import hooks
+
+PROTOCOL = 1
+KIND = {"video": {"en": "Video", "zh": "视频"}, "audio": {"en": "Audio", "zh": "音频"},
+        "text": {"en": "Text", "zh": "文稿"}, "remotion": {"en": "Remotion", "zh": "Remotion"}}
+
+
+def zh(en: str, zh_: str) -> dict:
+    return {"en": en, "zh": zh_}
+
+
+# ---------------------------------------------------------------- provider
+_provider = {"spec": None, "obj": None, "error": ""}
+_plock = threading.Lock()
+
+
+def hub_config() -> dict:
+    """The "hub" object of the home config ({} when there is none)."""
+    try:
+        cfg = hooks.home_config()
+    except Exception:  # noqa: BLE001  a broken home config must not take the hub down
+        return {}
+    v = cfg.get("hub") if isinstance(cfg, dict) else None
+    return v if isinstance(v, dict) else {}
+
+
+def provider():
+    """The configured provider object, loaded once per spec; None when there is none or it failed (the error is kept
+    in provider_error())."""
+    spec = hub_config().get("provider")
+    with _plock:
+        if spec == _provider["spec"]:
+            return _provider["obj"]
+        _provider.update(spec=spec, obj=None, error="")
+        if not spec:
+            return None
+        try:
+            target, _, attr = str(spec).rpartition(":")
+            if not target:
+                raise ValueError('expected "module:attr" or "path/to/file.py:attr"')
+            if target.endswith(".py") or os.sep in target or "/" in target:
+                path = Path(os.path.expanduser(target)).resolve()
+                m_spec = importlib.util.spec_from_file_location(f"cuecut_hub_provider_{abs(hash(path))}", path)
+                mod = importlib.util.module_from_spec(m_spec)
+                m_spec.loader.exec_module(mod)
+            else:
+                mod = importlib.import_module(target)
+            obj = getattr(mod, attr)
+            _provider["obj"] = obj() if isinstance(obj, type) else obj
+        except Exception as e:  # noqa: BLE001
+            _provider["error"] = f"hub provider {spec}: {type(e).__name__}: {e}"
+            print(_provider["error"], file=sys.stderr)
+        return _provider["obj"]
+
+
+def provider_error() -> str:
+    return _provider["error"]
+
+
+def call(name: str, *args, default=None):
+    """provider.<name>(*args), or default when there is no provider, no such method, or it raised."""
+    p = provider()
+    fn = getattr(p, name, None) if p is not None else None
+    if not callable(fn):
+        return default
+    try:
+        return fn(*args)
+    except Exception as e:  # noqa: BLE001  one broken method never breaks the page
+        print(f"hub provider {name}: {type(e).__name__}: {e}", file=sys.stderr)
+        return default
+
+
+# ---------------------------------------------------------------- routes
+def manifest() -> dict:
+    hc = hub_config()
+    out = {"protocol": PROTOCOL, "title": hc.get("title") or "CueCut hub",
+           "tabs": ["tasks", "progress", "pages", "resources"], "extra_tabs": call("extra_tabs", default=[]) or []}
+    if provider_error():
+        out["error"] = provider_error()
+    return out
+
+
+def _round_text(r: dict) -> dict:
+    n = r.get("round")
+    if r.get("turn") == "agent":
+        return zh(f"round {n} handed back" + (", picked up" if r.get("taken") else ", not picked up yet"),
+                  f"第 {n} 轮已交回 · " + ("agent 已接手" if r.get("taken") else "等 agent 接手"))
+    if r.get("turn") == "approved":
+        return zh(f"round {n} approved", f"第 {n} 轮已通过")
+    extra = (f" · {r['to_check']} to check" if r.get("to_check") else "", f" · {r['to_check']} 条待确认" if r.get("to_check") else "")
+    return zh(f"round {n} · your move{extra[0]}", f"第 {n} 轮 · 轮到你{extra[1]}")
+
+
+def tasks(rows: list[dict]) -> dict:
+    """The register's folders by whose move it is, then whatever the provider adds."""
+    buckets = {"todo": [], "doing": [], "done": []}
+    for r in rows:
+        rd = r.get("round")
+        if not rd:
+            continue
+        b = "done" if r.get("done") else "todo" if r.get("needs_you") else "doing" if rd.get("turn") == "agent" else None
+        if not b:
+            continue
+        buckets[b].append({"group": "rounds", "label": r["title"], "sub": r.get("folder", ""), "text": _round_text(rd),
+                           "ref": rd.get("message") or "", "open": f"/hub/open/{r['key']}",
+                           "at": rd.get("approved") or rd.get("handed_back") or r.get("submitted") or ""})
+    out = {"generated": time.time(), "computing": False, "groups": {}, "urgent": ["rounds"], "buckets": buckets}
+    extra = call("tasks", default=None)
+    if isinstance(extra, dict):
+        for k in ("todo", "doing", "done"):
+            buckets[k].extend((extra.get("buckets") or {}).get(k) or [])
+        out["groups"].update(extra.get("groups") or {})
+        out["urgent"] = list(dict.fromkeys(out["urgent"] + list(extra.get("urgent") or [])))
+        for k in ("generated", "computing", "note", "error"):
+            if k in extra:
+                out[k] = extra[k]
+    return out
+
+
+def pages(rows: list[dict]) -> dict:
+    out = []
+    for r in rows:
+        counts, rd = r.get("counts") or {}, r.get("round")
+        lines = []
+        if counts:
+            lines.append({"text": zh(f"open {counts.get('open', 0)} · doing {counts.get('doing', 0)} · done "
+                                     f"{counts.get('done', 0)}", f"待处理 {counts.get('open', 0)} · 处理中 "
+                                     f"{counts.get('doing', 0)} · 已处理 {counts.get('done', 0)}"), "tone": "muted"})
+        if rd:
+            lines.append({"text": _round_text(rd), "tone": "wait" if r.get("needs_you") else "done" if r.get("done") else "muted"})
+        for c in r.get("columns") or []:
+            lines.append({"text": f"{c['label']}: {c['value']}", "tone": "muted"})
+        if r.get("problem") or r.get("missing"):
+            lines.append({"text": r.get("problem") or zh("folder missing", "文件夹不存在"), "tone": "bad"})
+        chips = [{"text": zh("ready", "可审"), "tone": "done"} if r.get("ready") else {"text": zh("in progress", "制作中"), "tone": "wip"}]
+        chips += [{"text": f"{k}: {v}", "tone": "muted"} for k, v in (r.get("meta") or {}).items()]
+        out.append({"key": r["key"], "group": r["key"], "group_title": r["title"], "group_sub": r.get("folder", ""),
+                    "title": KIND.get(r.get("kind"), r.get("kind") or "—"), "label": r.get("media") or "",
+                    "when": r.get("submitted") or "", "filter": r.get("kind") or "", "chips": chips, "lines": lines,
+                    "state": "running" if r.get("running") else "stopped",
+                    "open": None if r.get("missing") else f"/hub/open/{r['key']}"})
+    kinds = [k for k in KIND if any(p["filter"] == k for p in out)]
+    return {"pages": out, "filters": [{"key": k, "label": KIND[k]} for k in kinds]}
+
+
+def resources() -> dict:
+    cards = [local_card()]
+    cards += [c for c in (call("resources", default=[]) or []) if isinstance(c, dict)]
+    return {"cards": cards}
+
+
+def item(id_: str) -> dict:
+    v = call("item", id_, default=None)
+    return v if isinstance(v, dict) else {"ok": False, "message": zh("No details for this item.", "这一项没有详情。")}
+
+
+def doc(id_: str, name: str) -> dict:
+    v = call("doc", id_, name, default=None)
+    return v if isinstance(v, dict) else {"error": "no such document"}
+
+
+def action(body: dict) -> dict:
+    v = call("action", body, default=None)
+    return v if isinstance(v, dict) else {"error": f"no handler for action {body.get('action')!r}"}
+
+
+def progress() -> dict:
+    v = call("progress", default=None)
+    return v if isinstance(v, dict) else {}
+
+
+# ---------------------------------------------------------------- this machine
+_cpu_prev: list = []
+
+
+def cpu_percent() -> float | None:
+    """CPU use since the previous call; None on the first call or where it cannot be read."""
+    now = None
+    try:
+        if sys.platform == "win32":
+            idle, kern, user = (ctypes.c_ulonglong() for _ in range(3))
+            if ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kern), ctypes.byref(user)):
+                now = (idle.value, kern.value + user.value)
+        elif Path("/proc/stat").is_file():
+            f = [int(x) for x in Path("/proc/stat").read_text().split("\n", 1)[0].split()[1:]]
+            now = (f[3] + (f[4] if len(f) > 4 else 0), sum(f))
+    except (OSError, ValueError, AttributeError):
+        now = None
+    if now is None:
+        return None
+    prev = _cpu_prev[:] if _cpu_prev else None
+    _cpu_prev[:] = now
+    if not prev or now[1] == prev[1]:
+        return None
+    return round(100.0 * (1 - (now[0] - prev[0]) / (now[1] - prev[1])), 1)
+
+
+def memory() -> tuple[int, int] | None:
+    """(used, total) bytes, or None."""
+    try:
+        if sys.platform == "win32":
+            class MEM(ctypes.Structure):
+                _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                            ("avail", ctypes.c_ulonglong), ("tp", ctypes.c_ulonglong), ("ap", ctypes.c_ulonglong),
+                            ("tv", ctypes.c_ulonglong), ("av", ctypes.c_ulonglong), ("ae", ctypes.c_ulonglong)]
+            m = MEM()
+            m.len = ctypes.sizeof(MEM)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+                return m.total - m.avail, m.total
+        elif Path("/proc/meminfo").is_file():
+            kv = {ln.split(":")[0]: int(ln.split()[1]) * 1024 for ln in Path("/proc/meminfo").read_text().splitlines() if ln.split()[1:]}
+            return kv["MemTotal"] - kv.get("MemAvailable", kv.get("MemFree", 0)), kv["MemTotal"]
+    except (OSError, ValueError, KeyError, AttributeError):
+        pass
+    return None
+
+
+def disks() -> list[tuple[str, int, int]]:
+    """[(name, free, total)] for the fixed drives (Windows) or the root and home file systems."""
+    out = []
+    if sys.platform == "win32":
+        try:
+            mask = ctypes.windll.kernel32.GetLogicalDrives()
+            for i in range(26):
+                if mask & (1 << i):
+                    root = f"{chr(65 + i)}:\\"
+                    if ctypes.windll.kernel32.GetDriveTypeW(root) == 3:  # DRIVE_FIXED
+                        u = shutil.disk_usage(root)
+                        if u.total < 2 ** 50:  # a cloud or virtual mount reports a placeholder size of 1 PiB or more
+                            out.append((root[:2], u.free, u.total))
+        except (OSError, AttributeError):
+            pass
+    else:
+        seen = set()
+        for p in ("/", str(Path.home())):
+            try:
+                st = os.stat(p).st_dev
+                if st in seen:
+                    continue
+                seen.add(st)
+                u = shutil.disk_usage(p)
+                out.append((p, u.free, u.total))
+            except OSError:
+                pass
+    return out
+
+
+_gpu = {"at": 0.0, "value": []}
+
+
+def gpus() -> list[dict]:
+    """NVIDIA GPUs through nvidia-smi, read at most every 5 s; [] when it is not on the PATH."""
+    if time.time() - _gpu["at"] < 5:
+        return _gpu["value"]
+    _gpu["at"] = time.time()
+    exe = shutil.which("nvidia-smi")
+    if not exe:
+        _gpu["value"] = []
+        return []
+    try:
+        res = subprocess.run([exe, "--query-gpu=name,utilization.gpu,memory.used,memory.total",
+                              "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=3,
+                             creationflags=0x08000000 if sys.platform == "win32" else 0)  # CREATE_NO_WINDOW
+        rows = []
+        for ln in res.stdout.strip().splitlines():
+            name, util, used, total = [x.strip() for x in ln.split(",")]
+            rows.append({"name": name, "util": float(util), "used": float(used), "total": float(total)})
+        _gpu["value"] = rows
+    except (OSError, ValueError, subprocess.SubprocessError):
+        _gpu["value"] = []
+    return _gpu["value"]
+
+
+def _gb(b: float) -> str:
+    return f"{b / 1073741824:.1f} GB" if b < 1e11 else f"{b / 1073741824:.0f} GB"
+
+
+def local_card() -> dict:
+    meters = []
+    c = cpu_percent()
+    meters.append({"label": "CPU", "frac": (c or 0) / 100, "text": "—" if c is None else f"{c}%"})
+    m = memory()
+    if m:
+        meters.append({"label": zh("Memory", "内存"), "frac": m[0] / m[1], "text": f"{_gb(m[0])} / {_gb(m[1])}"})
+    for name, free, total in disks():
+        meters.append({"label": name, "frac": (total - free) / total if total else 0,
+                       "text": zh(f"{_gb(free)} free", f"剩 {_gb(free)}")})
+    for g in gpus():
+        meters.append({"label": "GPU", "frac": g["util"] / 100, "text": f"{g['util']:.0f}%"})
+        meters.append({"label": zh("VRAM", "显存"), "frac": g["used"] / g["total"] if g["total"] else 0,
+                       "text": f"{g['used'] / 1024:.1f} / {g['total'] / 1024:.0f} GB"})
+    sub = ", ".join(g["name"] for g in gpus())
+    return {"title": socket.gethostname(), "sub": sub, "meters": meters}

@@ -5,188 +5,502 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CueCut hub</title>
 <link rel="stylesheet" href="/_desk/style.css">
+<!-- The hub page. It draws whatever the hub protocol (docs/HUB.md) returns: Tasks, Progress, Pages, Resources and a
+     detail panel, from CueCut's own server or from any server that answers the same routes. -->
 <style>
   body { display: flex; flex-direction: column; }
-  .bar { flex-wrap: wrap; padding-top: 0; padding-bottom: 0; position: sticky; top: 0; z-index: 2; }
+  a { color: var(--accent); text-decoration: none; }
+  .bar { flex-wrap: wrap; padding-top: 0; padding-bottom: 0; position: sticky; top: 0; z-index: 3; }
   .bar .title { flex: 0 0 auto; padding: 9px 0; }
   .htabs { display: flex; align-self: stretch; }
   .htabs button { border: 0; border-radius: 0; background: transparent; padding: 10px 14px; color: var(--muted); border-bottom: 2px solid transparent; }
   .htabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .htabs button[hidden] { display: none; }
   .bar #search { margin-left: auto; }
   main { flex: 1; overflow: auto; }
-  .wrap { max-width: 1100px; margin: 0 auto; padding: 10px 16px 48px; }
+  .wrap { max-width: 1600px; margin: 0 auto; padding: 10px 16px 48px; }
   .toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 0 10px; }
   .toolbar .sp { flex: 1; }
   .chips button { padding: 2px 11px; font-size: 12px; border-radius: 12px; }
   .chips button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
   .chips button b { margin-left: 4px; color: var(--open); font-weight: 600; }
   .chips button.on b { color: inherit; }
-  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
-  .row.you { border-color: var(--open); }
-  .row h3 { margin: 0 0 2px; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row .meta { color: var(--muted); font-size: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
-  .row .turn { font-size: 13px; margin: 3px 0; }
-  .badge { border-radius: 9px; padding: 0 7px; font-size: 11px; color: #000; }
-  .b-ready { background: var(--checked); } .b-wip { background: var(--muted); } .b-run { background: var(--accent); }
-  .b-you { background: var(--open); } .b-agent { background: var(--doing); } .b-ok { background: var(--checked); }
-  .b-kind { background: transparent; color: var(--muted); border: 1px solid var(--line); }
-  .acts { display: flex; gap: 6px; }
-  a.primary { background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 4px 12px; text-decoration: none; font-weight: 600; white-space: nowrap; }
-  .counts span { margin-right: 8px; }
-  .kv { color: var(--text); }
-  .empty { padding: 40px 0; text-align: center; }
-  @media (max-width: 700px) { .row { grid-template-columns: 1fr; } .bar #search { flex-basis: 100%; margin: 0 0 8px; } }
+  .hn { color: var(--muted); font-size: 12px; }
+  .t-wait { color: var(--open); } .t-bad { color: var(--danger); } .t-done { color: var(--checked); }
+  .t-wip { color: var(--doing); } .t-scheduled { color: var(--accent); } .t-muted { color: var(--muted); }
+  .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; overflow: hidden; }
+  .card > h3, .card > summary { font-size: 13px; font-weight: 600; margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline; background: var(--panel2); }
+  details.card > summary { cursor: pointer; list-style: none; }
+  details.card > summary::-webkit-details-marker { display: none; }
+  details.card > summary::before { content: "▸"; color: var(--muted); width: 10px; }
+  details.card[open] > summary::before { content: "▾"; }
+  details.card:not([open]) > summary { border-bottom: 0; }
+  .card h3 small, .card summary small { color: var(--muted); font-weight: 400; }
+  .card .right { margin-left: auto; }
+  .hp { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 12px; line-height: 18px; white-space: nowrap; background: var(--panel2); color: var(--muted); border: 1px solid var(--line); max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+  .hp.done { color: var(--checked); border-color: #2f4a37; }
+  .hp.wait { color: #000; background: var(--open); border-color: var(--open); font-weight: 600; }
+  .hp.wip { color: var(--doing); border-color: #4a3a5a; }
+  .hp.bad { color: var(--danger); border-color: #5a3333; }
+  .hp.scheduled { color: var(--accent); border-color: #2b4560; }
+  a.hp:hover { filter: brightness(1.15); }
+  .btn { display: inline-block; border: 1px solid var(--line); background: var(--panel2); border-radius: 6px; padding: 3px 10px; color: var(--text); white-space: nowrap; font-size: 13px; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .ep { cursor: pointer; }
+  .ep:hover { color: var(--accent); }
+  /* tasks */
+  .task { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .card > .task:first-of-type { border-top: 0; }
+  .task .who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task .who small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .task .ref { color: var(--muted); font-size: 12px; }
+  .task .act { display: flex; gap: 6px; align-items: center; }
+  .when { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
+  .when small { font-weight: 400; font-size: 11px; margin-right: 2px; opacity: .85; }
+  .when.done { color: var(--checked); } .when.scheduled { color: var(--accent); } .when.planned, .when.wip { color: var(--doing); }
+  .when.wait { color: var(--open); } .when.muted { color: var(--muted); font-weight: 400; }
+  /* progress */
+  .tablewrap { overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); max-height: calc(100vh - 150px); }
+  table.prog { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; }
+  .prog th { position: sticky; top: 0; z-index: 1; background: var(--panel2); text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 7px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prog th small { font-weight: 400; margin-left: 3px; }
+  .prog td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; }
+  .prog tr:hover td { background: rgba(255, 255, 255, .02); }
+  .prog td.pt b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prog td.pt span { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prog th:first-child, .prog td.num { position: sticky; left: 0; background: var(--panel); z-index: 1; white-space: nowrap; }
+  .prog th:first-child { z-index: 2; background: var(--panel2); }
+  .num b { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .num .muted { font-weight: 400; color: var(--muted); font-style: italic; }
+  .prog .rt { text-align: right; white-space: nowrap; }
+  .val { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--checked); font-size: 14px; }
+  a.val:hover { text-decoration: underline; }
+  .hleg { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  @media (max-width: 1180px) { table.prog { min-width: 1120px; } }
+  .pl ol { margin: 0; padding: 0; list-style: none; }
+  .pl li { display: grid; grid-template-columns: 28px 150px minmax(0, 1fr) auto; gap: 10px; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 13px; align-items: center; }
+  .pl li .i { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .pl h5 { margin: 0; padding: 6px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: var(--bg); }
+  .pl .d { padding: 6px 12px; color: var(--muted); font-size: 12px; margin: 0; }
+  /* pages */
+  .prow { display: grid; grid-template-columns: minmax(150px, 1.3fr) 2fr 100px 190px 130px; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .card > .prow:first-of-type { border-top: 0; }
+  .prow .mode { font-weight: 600; }
+  .prow .label { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prow .at { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+  .prow .act { display: flex; gap: 6px; justify-content: flex-end; }
+  .st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .st i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .st.running i { background: var(--checked); } .st.starting i { background: var(--open); } .st.error i { background: var(--danger); }
+  .sub { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+  /* resources */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+  .grid .card { margin: 0; }
+  .kv { padding: 8px 12px; }
+  .meter { display: grid; grid-template-columns: 70px 1fr 130px; gap: 10px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .meter .track { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
+  .meter .fill { height: 100%; background: var(--accent); }
+  .meter .fill.hi { background: var(--open); } .meter .fill.full { background: var(--danger); }
+  .meter .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .jobs { list-style: none; margin: 0; padding: 0; }
+  .jobs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 13px; }
+  .jobs li .n { overflow: hidden; text-overflow: ellipsis; }
+  .jobs li .m { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .jobs li.head { color: var(--muted); font-size: 12px; background: var(--panel2); }
+  .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  input.f, select.f { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; }
+  input.f.num { width: 90px; } input.f.time { width: 64px; text-align: center; }
+  .msg { font-size: 12px; } .msg.ok { color: var(--checked); } .msg.err { color: var(--danger); }
+  #xframe { width: 100%; min-height: 75vh; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  /* detail panel */
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100vw); background: var(--panel); border-left: 1px solid var(--line); z-index: 10; display: flex; flex-direction: column; box-shadow: -8px 0 24px #0006; }
+  .drawer[hidden], .reader[hidden] { display: none; }
+  .drawer .dhead { padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel2); display: flex; gap: 10px; align-items: flex-start; }
+  .drawer .dhead h2 { font-size: 16px; margin: 0; }
+  .drawer .dbody { flex: 1; overflow: auto; padding: 4px 16px 40px; }
+  .drawer h4 { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .04em; margin: 18px 0 6px; }
+  .drawer .box { border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; margin: 6px 0; background: var(--bg); }
+  .drawer .box .hd { display: flex; gap: 8px; align-items: center; }
+  .drawer .box .hd b { flex: 1; }
+  .drawer .box .ed { display: none; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .drawer .box.editing .ed { display: flex; }
+  .drawer .box .ed input { flex: 1; min-width: 180px; }
+  .drawer .det { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.45; word-break: break-word; }
+  .drawer .ovn { font-size: 12px; color: var(--open); margin-top: 3px; }
+  .drawer details { margin-top: 4px; } .drawer summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+  .drawer .hdoc { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .drawer .hdoc:hover { background: var(--panel2); }
+  .drawer .hdoc .k, .drawer .hdoc .t { color: var(--muted); font-size: 12px; }
+  .drawer .hdoc .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drawer .hdoc .h { grid-column: 2/-1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drawer img { border-radius: 4px; border: 1px solid var(--line); max-width: 140px; margin: 4px 6px 0 0; }
+  .who { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; margin-right: 6px; border: 1px solid var(--line); }
+  .who.wait { background: var(--open); color: #000; border-color: var(--open); } .who.wip { color: var(--doing); }
+  .reader { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; }
+  .reader .rbar { display: flex; gap: 12px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .reader .md { flex: 1; overflow: auto; padding: 16px 24px 60px; max-width: 960px; width: 100%; margin: 0 auto; line-height: 1.7; }
+  .reader .md table { border-collapse: collapse; margin: 10px 0; } .reader .md th, .reader .md td { border: 1px solid var(--line); padding: 3px 8px; font-size: 13px; vertical-align: top; }
+  .reader .md pre { background: var(--panel); padding: 10px; border-radius: 6px; overflow: auto; }
+  .reader .md blockquote { border-left: 3px solid var(--line); margin: 8px 0; padding: 2px 12px; color: var(--muted); }
+  @media (max-width: 760px) {
+    .task { grid-template-columns: 1fr auto; } .task .what { grid-column: 1/-1; grid-row: 2; }
+    .prow { grid-template-columns: 1fr auto; } .prow .label, .prow .at { grid-column: 1/-1; } .prow .act { grid-column: 1/-1; justify-content: flex-start; }
+    .bar #search { flex-basis: 100%; margin: 0 0 8px; } .htabs button { padding: 10px 9px; }
+    .pl li { grid-template-columns: 24px 1fr auto; } .pl li .c { display: none; }
+  }
 </style>
 </head>
 <body>
 <header class="bar">
-  <div class="title"><span class="dot" id="live"></span><strong>CueCut hub</strong></div>
-  <nav class="htabs"><button data-tab="tasks"></button><button data-tab="all"></button></nav>
+  <div class="title"><span class="dot" id="live"></span><strong id="htitle">CueCut hub</strong></div>
+  <nav class="htabs" id="tabs"></nav>
   <input id="search" type="search" autocomplete="off">
   <div class="bar-right"><button id="langbtn" class="ghost"></button></div>
 </header>
-<main><div class="wrap" id="list"></div></main>
+<main><div class="wrap" id="view"></div></main>
+<aside class="drawer" id="drawer" hidden></aside>
+<div class="reader" id="reader" hidden></div>
 <script type="module">
 import {lang, toggleLang} from '/_desk/i18n.js';
 const L = {
-  en: {tasks: 'Tasks', all: 'All', search: 'Filter: title, folder, notes', open: 'Open', remove: 'Remove', stop: 'Stop',
-       ready: 'ready', wip: 'in progress', running: 'running',
-       missing: 'folder missing', empty: 'Nothing submitted yet. Run: cuecut submit <folder> --ready', none: 'Nothing here.',
-       nomatch: 'No folder matches.', o: 'open', d: 'doing', n: 'done', c: 'checked',
-       confirm: 'Remove from the hub? (notes stay in the folder)',
-       todo: 'To do', doing: 'In progress', fin: 'Done', every: 'All', video: 'Video', audio: 'Audio', text: 'Text', remotion: 'Remotion',
-       round: 'round', live: '{n} running · {o} open notes',
-       you: 'your move', agentWait: 'handed back {t}, not picked up yet', agentTook: 'handed back {t}, picked up {u}',
-       added: '{n} note(s) added since the hand-back', approved: 'approved {t}', toCheck: '{n} to check', says: 'agent'},
-  zh: {tasks: '任务', all: '全部', search: '筛选：标题、文件夹、标注', open: '打开', remove: '移除', stop: '停止',
-       ready: '可审', wip: '制作中', running: '运行中',
-       missing: '文件夹不存在', empty: '还没有提交。运行：cuecut submit <folder> --ready', none: '这里没有内容。',
-       nomatch: '没有匹配的文件夹。', o: '待处理', d: '处理中', n: '已处理', c: '已确认',
-       confirm: '从列表移除？（标注仍留在文件夹里）',
-       todo: '待办', doing: '进行中', fin: '已完成', every: '全部', video: '视频', audio: '音频', text: '文稿', remotion: 'Remotion',
-       round: '第 {n} 轮', live: '{n} 个运行中 · {o} 条待处理标注',
-       you: '轮到你', agentWait: '{t} 已交回，agent 还没接手', agentTook: '{t} 已交回，{u} agent 已接手',
-       added: '交回之后又加了 {n} 条标注', approved: '{t} 已通过', toCheck: '{n} 条待确认', says: 'agent'},
+  en: {tasks: 'Tasks', progress: 'Progress', pages: 'Pages', resources: 'Resources', search: 'Filter', todo: 'To do',
+       doing: 'In progress', done: 'Done', all: 'All', lists: 'Lists', open: 'Open', stop: 'Stop', save: 'Save', clear: 'Clear',
+       mark: 'Mark', back: '← Back', close: 'Close (Esc)', loading: 'Loading…', none: 'Nothing here.', nomatch: 'Nothing matches.',
+       first: 'The first count is still running.', updating: 'updating', counted: 'counted {t}', failed: 'failed: {e}',
+       more: '{n} more; filter to narrow', saved: 'Saved. It shows once the next count is in.', saving: 'Saving…',
+       running: 'running', starting: 'starting', stopped: 'idle (opens on demand)', error: 'failed to start', unknown: 'unknown',
+       legend: [['wait', 'your move'], ['wip', 'in progress'], ['done', 'done'], ['', 'not started']], auto: 'automatic (clear)',
+       noteph: 'note', refresh: 'every 5 s', item: 'Open details', number: 'No.', title: 'Project', when: 'Date',
+       wd: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], read: 'read failed: {e}', oldServer: 'This server does not answer this tab.',
+       rounds: 'Review rounds'},
+  zh: {tasks: '任务', progress: '进度', pages: '审阅页', resources: '硬件资源', search: '筛选', todo: '待办',
+       doing: '进行中', done: '已完成', all: '全部', lists: '列表', open: '打开', stop: '停止', save: '保存', clear: '清除',
+       mark: '标记', back: '← 返回', close: '关闭（Esc）', loading: '读取中…', none: '这里没有内容。', nomatch: '没有匹配的内容。',
+       first: '第一次统计还没完成。', updating: '正在更新', counted: '统计于 {t}', failed: '统计失败：{e}',
+       more: '还有 {n} 项，用筛选缩小范围', saved: '已保存。下一次统计完成后显示新状态。', saving: '保存中…',
+       running: '运行中', starting: '启动中', stopped: '空闲（点开即启动）', error: '启动失败', unknown: '未知',
+       legend: [['wait', '轮到你'], ['wip', '处理中'], ['done', '已完成'], ['', '未开始']], auto: '自动（清除标记）',
+       noteph: '备注', refresh: '每 5 秒刷新', item: '打开详情', number: '编号', title: '项目', when: '日期',
+       wd: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'], read: '读取失败：{e}', oldServer: '这个服务器不提供这一页。',
+       rounds: '审阅轮次'},
 };
-const t = (k, v = {}) => L[lang()][k].replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const clock = (s) => (s || '').slice(11, 16);
+/* a server may rename any interface word through manifest.labels ({key: text or {en, zh}}) */
+const t = (k, v = {}) => {
+  const own = D.manifest && D.manifest.labels && D.manifest.labels[k];
+  const s = own != null ? tx(own) : (L[lang()] || L.en)[k] ?? L.en[k] ?? k;
+  return typeof s === 'string' ? s.replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '') : s;
+};
 const $ = (id) => document.getElementById(id);
+/* any text in an answer may be {en, zh}: the page picks the interface language */
+const tx = (s) => s && typeof s === 'object' && !Array.isArray(s) && ('en' in s || 'zh' in s) ? (s[lang()] ?? s.en ?? s.zh) : s;
+const esc = (s) => String(tx(s) ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
-const recall = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
-const UI = {tab: recall('cuecut-hub-tab', 'tasks'), task: recall('cuecut-hub-task', 'todo'), kind: recall('cuecut-hub-kind', 'every')};
-let pages = [];
-
-// Tasks: whose move it is. Done is a cut whose approval still holds; In progress is a round with the agent.
-const bucket = (p) => p.done ? 'fin' : p.needs_you ? 'todo' : p.round?.turn === 'agent' ? 'doing' : null;
-
-function turnLine(p) {
-  const r = p.round;
-  if (!r) return null;
-  const line = el('div', 'turn');
-  const roundText = lang() === 'zh' ? t('round', {n: r.round}) : `${t('round')} ${r.round}`;
-  if (r.turn === 'agent') {
-    line.append(el('span', 'badge b-agent', roundText), ' ',
-      r.taken ? t('agentTook', {t: clock(r.handed_back), u: clock(r.taken)}) : t('agentWait', {t: clock(r.handed_back)}));
-    if (r.added) line.append(' · ', t('added', {n: r.added}));
-  } else if (r.turn === 'approved') {
-    line.append(el('span', 'badge b-ok', roundText), ' ', t('approved', {t: clock(r.approved)}));
-  } else {
-    line.append(el('span', `badge ${p.needs_you ? 'b-you' : 'b-wip'}`, roundText), ' ', t('you'));
-    if (r.to_check) line.append(' · ', t('toCheck', {n: r.to_check}));
-    if (r.message) line.append(' · ', `${t('says')}: ${r.message}`);
-  }
-  return line;
+const recall = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+const D = {manifest: null, tasks: null, progress: null, pages: null, resources: null, item: null, itemId: null, saved: 0};
+let tab = recall('cuecut-hub-tab', 'tasks');
+const sub = {tasks: recall('cuecut-hub-sub-tasks', 'todo'), progress: recall('cuecut-hub-sub-progress', ''), pages: recall('cuecut-hub-sub-pages', 'all')};
+const q = () => $('search').value.trim().toLowerCase();
+const hit = (...xs) => !q() || xs.join(' ').toLowerCase().includes(q());
+async function get(url) { try { const r = await fetch(url, {cache: 'no-store'}); return r.ok ? await r.json() : null; } catch { return null; } }
+async function post(url, body) {
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw Error(j.error || `HTTP ${r.status}`);
+  return j;
 }
-const post = (url, body) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-function rowOf(p) {
-  const row = el('div', 'row' + (p.needs_you ? ' you' : '')), left = el('div');
-  left.append(el('h3', null, p.title));
-  const turn = turnLine(p);
-  if (turn) left.append(turn);
-  const meta = el('div', 'meta');
-  meta.append(el('span', `badge ${p.ready ? 'b-ready' : 'b-wip'}`, p.ready ? t('ready') : t('wip')));
-  if (p.kind) meta.append(el('span', 'badge b-kind', t(p.kind)));
-  if (p.running) meta.append(el('span', 'badge b-run', t('running')));
-  meta.append(el('span', null, p.folder), el('span', null, p.media || ''), el('span', null, (p.submitted || '').replace('T', ' ')));
-  for (const [k, v] of Object.entries(p.meta || {})) meta.append(el('span', 'kv', `${k}: ${v}`));
-  for (const c of p.columns || []) meta.append(el('span', 'kv', `${c.label}: ${c.value}`));
-  if (p.missing) meta.append(el('span', null, t('missing')));
-  if (p.problem) meta.append(el('span', null, p.problem));
-  if (p.counts) {
-    const c = el('span', 'counts');
-    for (const [k, s] of [['open', 'o'], ['doing', 'd'], ['done', 'n'], ['checked', 'c']]) if (p.counts[k]) c.append(el('span', null, `${t(s)} ${p.counts[k]}`));
-    meta.append(c);
-  }
-  left.append(meta);
-  const acts = el('div', 'acts');
-  if (!p.missing) { const a = el('a', 'primary', t('open')); a.href = `/hub/open/${encodeURIComponent(p.key)}`; a.target = '_blank'; a.rel = 'noopener'; acts.append(a); }
-  const st = el('button', 'ghost', t('stop'));
-  st.disabled = !p.running;
-  st.onclick = async () => { await post('/hub/api/stop', {key: p.key}); load(); };
-  const rm = el('button', 'ghost', t('remove'));
-  rm.onclick = async () => { if (confirm(t('confirm'))) { await post('/hub/api/remove', {key: p.key}); load(); } };
-  acts.append(st, rm);
-  row.append(left, acts);
-  return row;
+const tone = (x) => x ? ` ${esc(x)}` : '';
+const pill = (p) => p && p.text != null ? `<span class="hp${tone(p.tone)}" title="${esc(p.tip || '')}">${esc(p.text)}</span>` : '';
+const lineHtml = (l) => `<div class="sub t-${esc(l.tone || 'muted')}">${esc(l.text)}</div>`;
+function whenHtml(w) {
+  if (!w || (!w.date && !w.label)) return '<span class="hn">—</span>';
+  let txt = '';
+  if (w.date) { const [y, m, d] = w.date.split('-').map(Number); txt = `${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')} ${t('wd')[new Date(y, m - 1, d).getDay()]}`; }
+  return `<span class="when ${esc(w.tone || '')}" title="${esc(w.tip || w.date || '')}">${w.label ? `<small>${esc(w.label)}</small> ` : ''}${txt}</span>`;
 }
-function chips(items, current, set) {
-  const box = el('div', 'chips');
-  for (const [k, label, n] of items) {
-    const b = el('button', k === current ? 'on' : null, label);
-    if (n != null) b.append(el('b', null, String(n)));
-    b.onclick = () => set(k);
-    box.append(b, ' ');
+const openBtn = (url, primary = true) => url ? `<a class="btn${primary ? ' primary' : ''}" href="${esc(url)}" target="_blank" rel="noopener">${t('open')}</a>` : '';
+function chips(view, items, counts) {
+  return `<div class="chips">${items.map(([k, label]) => `<button class="${sub[view] === k ? 'on' : ''}" data-sub="${esc(view)}:${esc(k)}">${esc(label)}${counts[k] != null ? `<b>${counts[k]}</b>` : ''}</button>`).join(' ')}</div>`;
+}
+function statusNote(x) {
+  if (!x) return '';
+  const at = x.generated ? new Date(x.generated * 1000) : null;
+  const s = at ? t('counted', {t: `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`}) : t('first');
+  return `<span class="hn${x.error ? ' t-bad' : ''}">${s}${x.computing && at ? ' · ' + t('updating') : ''}${x.error ? ' · ' + esc(t('failed', {e: x.error})) : ''}${x.note ? ' · ' + esc(x.note) : ''}</span>`;
+}
+
+/* ------------------------------------------------------------------ tasks */
+function renderTasks(el) {
+  const T = D.tasks;
+  if (!T || !T.buckets) { el.innerHTML = `<div class="empty">${t(T ? 'oldServer' : 'loading')}</div>`; return; }
+  const B = T.buckets, counts = {todo: (B.todo || []).length, doing: (B.doing || []).length, done: (B.done || []).length};
+  if (!['todo', 'doing', 'done'].includes(sub.tasks)) sub.tasks = 'todo';
+  const head = `<div class="toolbar">${chips('tasks', [['todo', t('todo')], ['doing', t('doing')], ['done', t('done')]], counts)}<span class="sp"></span>${statusNote(T)}</div>`;
+  const items = (B[sub.tasks] || []).filter((x) => hit(x.label, x.sub, x.text, x.ref));
+  if (!items.length) { el.innerHTML = head + `<div class="empty">${q() ? t('nomatch') : T.generated || counts.todo + counts.doing + counts.done ? t('none') : t('first')}</div>`; return; }
+  const groups = new Map();
+  for (const x of items) { const g = tx((T.groups || {})[x.group] || x.group_label) || t(x.group || ''); if (!groups.has(g)) groups.set(g, {key: x.group, rows: []}); groups.get(g).rows.push(x); }
+  const urgent = new Set(T.urgent || []);
+  el.innerHTML = head + [...groups].map(([g, {key, rows}]) => {
+    const open = q() || urgent.has(key) || rows.length <= 15;
+    return `<details class="card" ${open ? 'open' : ''} data-g="${esc(sub.tasks + ':' + g)}"><summary>${esc(g)}<small>${rows.length}</small></summary>${rows.slice(0, 300).map(taskRow).join('')}${rows.length > 300 ? `<div class="task hn">${t('more', {n: rows.length - 300})}</div>` : ''}</details>`;
+  }).join('');
+  el.querySelectorAll('details[data-g]').forEach((d) => { const k = 'cuecut-hub-open-' + d.dataset.g, v = recall(k, null); if (v !== null && !q()) d.open = v === '1'; d.addEventListener('toggle', () => remember(k, d.open ? '1' : '0')); });
+}
+function taskRow(x) {
+  const label = x.item ? `<span class="ep" data-item="${esc(x.item)}" title="${t('item')}">${esc(x.label)}</span>` : esc(x.label);
+  const acts = (x.actions || []).map((a) => `<button data-act='${esc(JSON.stringify({action: a.action, item: x.item, target: a.target ?? x.id, value: a.value, confirm: a.confirm}))}'>${esc(a.label)}</button>`).join('');
+  return `<div class="task"><div class="who">${label}<small>${x.sub ? esc(x.sub) : '&nbsp;'}</small></div>
+    <div class="what">${esc(x.text)}${x.ref ? ` <span class="ref">${esc(x.ref)}</span>` : ''}</div>
+    <div class="act">${x.when ? whenHtml(x.when) : ''}${acts}${openBtn(x.open, sub.tasks === 'todo')}</div></div>`;
+}
+
+/* ------------------------------------------------------------------ progress */
+function renderProgress(el) {
+  const P = D.progress;
+  if (!P || !P.rows) { el.innerHTML = `<div class="empty">${t(P ? 'oldServer' : 'loading')}</div>`; return; }
+  const F = P.filters || [], rows = P.rows;
+  const subs = [...F.map((f) => [f.key, f.label]), ['', t('all')], ...((P.lists || []).length ? [['lists', t('lists')]] : [])];
+  if (!subs.some(([k]) => k === sub.progress)) sub.progress = F.length ? F[0].key : '';
+  const counts = {'': rows.length, lists: (P.lists || []).length};
+  for (const f of F) counts[f.key] = rows.filter((r) => (r.filters || []).includes(f.key)).length;
+  const legend = `<span class="hleg hn">${t('legend').map(([k, v]) => `<span class="hp${tone(k)}">${esc(v)}</span>`).join('')}${statusNote(P)}</span>`;
+  const errs = (P.errors || []).map((e) => `<div class="hn t-bad">${esc(e)}</div>`).join('');
+  const head = `<div class="toolbar">${chips('progress', subs, counts)}<span class="sp"></span>${legend}</div>${errs}`;
+  if (sub.progress === 'lists') return renderLists(el, head);
+  const mine = rows.filter((r) => !sub.progress || (r.filters || []).includes(sub.progress))
+    .filter((r) => hit(r.number?.text, r.title, r.sub, r.id));
+  mine.sort((a, b) => String(a.sort ?? '').localeCompare(String(b.sort ?? '')));
+  if (!mine.length) { el.innerHTML = head + `<div class="empty">${rows.length ? t('nomatch') : t('first')}</div>`; return; }
+  const cols = P.columns || [], routes = P.routes || [];
+  const cell = (c) => {
+    if (!c) return '';
+    const cls = {done: 'done', wait: 'wait', wip: 'wip', bad: 'bad'}[c.state] || '', text = c.short || (c.state === 'todo' ? '—' : c.state === 'skip' ? '·' : c.state);
+    const tip = esc(c.detail || '');
+    return c.open ? `<a class="hp ${cls}" href="${esc(c.open)}" target="_blank" rel="noopener" title="${tip}">${esc(text)}</a>` : `<span class="hp ${cls}" title="${tip}">${esc(text)}</span>`;
+  };
+  const route = (r) => {
+    if (!r || (r.value == null && !r.label)) return '<span class="hn">—</span>';
+    const inner = r.value != null ? `<span class="val">${esc(r.value)}</span>` : `<span class="hp${tone(r.tone)}">${esc(r.label)}</span>`;
+    return r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(r.tip || '')}">${inner}</a>` : `<span title="${esc(r.tip || '')}">${inner}</span>`;
+  };
+  const num = (n) => n ? `<span class="ep" title="${esc(n.tip || '')}">${n.tone === 'muted' ? `<span class="muted">${esc(n.text)}</span>` : n.tone ? `<b class="t-${esc(n.tone)}">${esc(n.text)}</b>` : `<b>${esc(n.text)}</b>`}</span>` : '<span class="hn">—</span>';
+  el.innerHTML = head + `<div class="tablewrap"><table class="prog"><colgroup><col style="width:92px"><col><col style="width:128px">${cols.map(() => '<col style="width:84px">').join('')}${routes.map(() => '<col style="width:84px">').join('')}</colgroup>
+    <thead><tr><th>${t('number')}</th><th>${t('title')}</th><th>${t('when')}</th>${cols.map((c) => `<th title="${esc(c.tip || '')}">${esc(c.label)}${c.sub ? `<small>${esc(c.sub)}</small>` : ''}</th>`).join('')}${routes.map((r) => `<th class="rt" title="${esc(r.tip || '')}">${esc(r.label)}</th>`).join('')}</tr></thead>
+    <tbody>${mine.map((r) => `<tr><td class="num" data-item="${esc(r.id)}">${num(r.number)}</td>
+      <td class="pt"><span class="ep" data-item="${esc(r.id)}" title="${t('item')}"><b>${esc(r.title)}</b><span>${esc(r.sub || '')}</span></span></td>
+      <td>${whenHtml(r.when)}</td>${cols.map((c) => `<td>${cell((r.cells || {})[c.key])}</td>`).join('')}${routes.map((x) => `<td class="rt">${route((r.routes || {})[x.key])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function renderLists(el, head) {
+  const lists = D.progress.lists || [];
+  el.innerHTML = head + lists.map((l) => {
+    let n = 0;
+    const secs = (l.sections || []).map((s) => { const li = (s.items || []).filter((x) => hit(x.label, x.title)).map((x) => `<li><span class="i">${++n}</span><span class="c">${esc(x.label || '')}</span><span>${x.item ? `<span class="ep" data-item="${esc(x.item)}">${esc(x.title)}</span>` : esc(x.title)}</span><span class="hn">${esc(x.right || '')}</span></li>`).join(''); return li ? `${s.title ? `<h5>${esc(s.title)}</h5>` : ''}<ol>${li}</ol>` : ''; }).join('');
+    return secs ? `<details class="card pl" ${q() ? 'open' : ''}><summary>${esc(l.title)}<small>${esc(l.subtitle || '')}</small></summary>${l.description ? `<p class="d">${esc(l.description)}</p>` : ''}${secs}</details>` : '';
+  }).join('') || `<div class="empty">${t('none')}</div>`;
+}
+
+/* ------------------------------------------------------------------ pages */
+function renderPages(el) {
+  const P = D.pages;
+  if (!P || !P.pages) { el.innerHTML = `<div class="empty">${t(P ? 'oldServer' : 'loading')}</div>`; return; }
+  const pages = P.pages, F = P.filters || [];
+  const counts = {all: pages.length};
+  for (const f of F) counts[f.key] = pages.filter((p) => p.filter === f.key).length;
+  if (sub.pages !== 'all' && !F.some((f) => f.key === sub.pages)) sub.pages = 'all';
+  const running = pages.filter((p) => p.state === 'running').length;
+  const head = `<div class="toolbar">${chips('pages', [['all', t('all')], ...F.map((f) => [f.key, f.label])], counts)}<span class="sp"></span><span class="hn">${running} ${t('running')}${P.note ? ' · ' + esc(P.note) : ''}</span></div>`;
+  const mine = pages.filter((p) => sub.pages === 'all' || p.filter === sub.pages).filter((p) => hit(p.key, p.title, p.label, p.group_title));
+  if (!mine.length) { el.innerHTML = head + `<div class="empty">${pages.length ? t('nomatch') : t('none')}</div>`; return; }
+  const groups = new Map();
+  for (const p of mine) { const g = p.group || p.key; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
+  el.innerHTML = head + [...groups].map(([g, ps]) => `<section class="card"><h3>${esc(ps[0].group_title || g)}<small>${esc(ps[0].group_sub || '')}</small><span class="right">${ps[0].group_when ? whenHtml(ps[0].group_when) : ''}</span></h3>${ps.map((p) => {
+    const s = p.state || 'unknown';
+    return `<div class="prow"><div class="mode">${esc(p.title)} ${(p.chips || []).map(pill).join(' ')}</div>
+      <div class="label" title="${esc(p.label || '')}">${esc(p.label || '—')}</div><div class="at">${esc(String(p.when || '').replace('T', ' ').slice(5, 16))}</div>
+      <div><span class="st ${esc(s)}"><i></i>${t(s)}</span>${(p.lines || []).map(lineHtml).join('')}</div>
+      <div class="act">${openBtn(p.open)}${p.stoppable !== false ? `<button ${s === 'running' || s === 'starting' ? '' : 'disabled'} data-stop="${esc(p.key)}">${t('stop')}</button>` : ''}</div></div>`;
+  }).join('')}</section>`).join('');
+}
+
+/* ------------------------------------------------------------------ resources */
+function meter(m) {
+  const f = Math.max(0, Math.min(1, m.frac || 0)), cls = f > .92 ? 'full' : f > .75 ? 'hi' : '';
+  return `<div class="meter"><span>${esc(m.label)}</span><div class="track"><div class="fill ${cls}" style="width:${(f * 100).toFixed(1)}%"></div></div><span class="v">${esc(m.text ?? '')}</span></div>`;
+}
+function actAttr(a) { return esc(JSON.stringify({action: a.action, target: a.target, value: a.value, confirm: a.confirm})); }
+function resItem(x) {
+  const sel = x.select ? `<select class="f" data-sel='${actAttr(x.select)}'>${(x.select.options || []).map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(x.select.value) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : '';
+  const btns = (x.buttons || []).map((b) => `<button data-act='${actAttr(b)}'>${esc(b.label)}</button>`).join(' ');
+  return `<li><span class="n">${pill(x.pill)} ${esc(x.label)}${(x.subs || []).map(lineHtml).join('')}${sel || btns ? `<div class="line">${sel} ${btns}</div>` : ''}</span><span class="m">${esc(x.right || '')}</span></li>`;
+}
+function renderResources(el) {
+  const R = D.resources;
+  if (!R || !R.cards) { el.innerHTML = `<div class="empty">${t(R ? 'oldServer' : 'loading')}</div>`; return; }
+  el.innerHTML = `<div class="toolbar"><span class="hn">${t('refresh')}${R.note ? ' · ' + esc(R.note) : ''}</span></div><div class="grid">${R.cards.map((c) => `<section class="card"><h3>${esc(c.title)}<small>${esc(c.sub || '')}</small>${c.age ? `<span class="right hn${c.stale ? ' t-wait' : ''}">${esc(c.age)}</span>` : ''}</h3>
+    ${c.note ? `<div class="kv hn t-${esc(c.note_tone || 'muted')}">${esc(c.note)}</div>` : ''}
+    ${(c.meters || []).length || (c.inputs || []).length ? `<div class="kv">${(c.meters || []).map(meter).join('')}${(c.inputs || []).map((i) => `<div class="line"><span>${esc(i.label || '')}</span><input class="f ${esc(i.kind || '')}" value="${esc(i.value ?? '')}" data-input='${actAttr(i)}'>${i.after ? `<span class="hn">${esc(i.after)}</span>` : ''}</div>`).join('')}</div>` : ''}
+    ${(c.sections || []).length ? `<ul class="jobs">${c.sections.map((s) => `<li class="head"><span>${esc(s.title)}</span><span></span></li>${(s.items || []).map(resItem).join('') || `<li><span class="n hn">${esc(s.empty || t('none'))}</span><span class="m"></span></li>`}`).join('')}</ul>` : ''}
+  </section>`).join('')}</div>`;
+}
+
+/* ------------------------------------------------------------------ extra tabs */
+function renderExtra(el, x) { el.innerHTML = `<iframe id="xframe" src="${esc(x.url)}" sandbox="allow-same-origin"></iframe>`; }
+
+/* ------------------------------------------------------------------ detail panel */
+async function openItem(id) {
+  D.itemId = id; const d = $('drawer'); d.hidden = false;
+  if (!D.item || D.item._id !== id) d.innerHTML = `<div class="dhead"><h2>${esc(id)}</h2><span style="flex:1"></span><button data-close>✕</button></div><div class="dbody"><div class="empty">${t('loading')}</div></div>`;
+  const it = await get('/hub/api/item?id=' + encodeURIComponent(id));
+  if (D.itemId !== id) return;
+  D.item = {...(it || {ok: false, message: t('oldServer')}), _id: id};
+  drawItem();
+}
+function closeItem() { D.itemId = null; D.item = null; $('drawer').hidden = true; }
+function drawItem() {
+  const I = D.item, d = $('drawer');
+  if (!I.ok) { d.innerHTML = `<div class="dhead"><h2>${esc(I._id)}</h2><span style="flex:1"></span><button data-close>✕</button></div><div class="dbody"><div class="empty">${esc(I.message || '')}</div></div>`; return; }
+  const sec = (s) => {
+    const h = s.title ? `<h4>${esc(s.title)}</h4>` : '';
+    if (s.type === 'fields') return h + (s.fields || []).map((f) => {
+      const e = f.edit;
+      let ctl = '';
+      if (e) {
+        const input = e.kind === 'select' ? `<select class="f">${(e.options || []).map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(e.value) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+          : `<input class="f${e.kind === 'number' ? ' num' : ''}" type="${e.kind === 'number' ? 'number' : 'text'}" value="${esc(e.value ?? '')}" placeholder="${esc(e.placeholder || '')}">`;
+        ctl = `${input}<button data-field='${esc(JSON.stringify({action: e.action, kind: e.kind, confirm: e.confirm}))}'>${t('save')}</button>${e.clear ? `<button data-field='${esc(JSON.stringify({action: e.action, clear: true, confirm: e.clear_confirm}))}'>${t('clear')}</button>` : ''}`;
+      }
+      return `<div class="line"><span>${esc(f.label)}</span>${e ? ctl : `<b class="t-${esc(f.tone || '')}">${esc(f.value ?? '')}</b>`}${f.note ? `<span class="hn">${esc(f.note)}</span>` : ''}<span class="msg"></span></div>`;
+    }).join('');
+    if (s.type === 'links') return h + (s.links || []).map((l) => `<div class="line">${openBtn(l.url, false)}<span>${esc(l.label)}</span><span class="hn">${esc(l.note || '')}</span></div>`).join('');
+    if (s.type === 'steps') return h + ((s.items || []).map((x) => `<div class="det" style="font-size:13px;color:var(--text)"><span class="who ${esc(x.tone || '')}">${esc(x.who)}</span>${esc(x.text)} <span class="hn">${esc(x.ref || '')}</span></div>`).join('') || `<div class="det">${t('none')}</div>`);
+    if (s.type === 'cards') return h + (s.cards || []).map((c) => `<div class="box"><div class="hd"><b>${esc(c.title)}</b>${pill(c.pill)}</div>${(c.lines || []).map((l) => `<div class="det t-${esc(l.tone || 'muted')}">${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.text)} ↗</a>` : esc(l.text)}</div>`).join('')}${(c.images || []).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt=""></a>`).join('')}${(c.details || []).map((x) => `<details><summary>${esc(x.title)}</summary>${(x.lines || []).map((l) => `<div class="det">${esc(l.text ?? l)}</div>`).join('')}</details>`).join('')}</div>`).join('');
+    if (s.type === 'stages') return h + (s.stages || []).map((g, i) => `<div class="box" data-stage="${esc(g.key)}" data-sact="${esc(s.edit?.action || '')}">
+      <div class="hd"><b>${i + 1}. ${esc(g.label)}</b><span class="hp${tone({done: 'done', wait: 'wait', wip: 'wip', bad: 'bad'}[g.state])}">${esc(g.state_label || g.state)}</span>${s.edit ? `<button data-toggle>${t('mark')}</button>` : ''}</div>
+      <div class="det">${esc(g.detail || '—')}</div>${g.note ? `<div class="ovn">${esc(g.note)}</div>` : ''}
+      ${s.edit ? `<div class="ed"><select class="f">${[['', t('auto')], ...(s.edit.options || [])].map(([v, l]) => `<option value="${esc(v)}" ${g.marked && String(v) === String(g.state) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><input class="f" type="text" placeholder="${t('noteph')}" value="${esc(g.marked_note || '')}"><button class="primary" data-stagesave>${t('save')}</button></div>` : ''}<div class="msg"></div></div>`).join('');
+    if (s.type === 'docs') return h + (s.docs || []).map((x) => `<div class="hdoc" data-doc="${esc(x.name)}"><span class="k">${esc(x.kind || '')}</span><span class="n" title="${esc(x.name)}">${esc(x.name)}</span><span class="t">${esc(ago(x.mtime))}</span>${x.heading ? `<span class="h">${esc(x.heading)}</span>` : ''}</div>`).join('');
+    return '';
+  };
+  d.innerHTML = `<div class="dhead"><div style="flex:1;min-width:0"><h2>${esc(I.title)}</h2><div class="sub">${esc(I.sub || '')}</div></div><button data-close title="${t('close')}">✕</button></div>
+    <div class="dbody">${D.saved && D.progress && (D.progress.generated || 0) * 1000 < D.saved ? `<div class="hn t-wait" style="margin-top:8px">${t('saved')}</div>` : ''}${I.notice ? `<div class="hn t-wait" style="margin-top:8px">${esc(I.notice)}</div>` : ''}${(I.sections || []).map(sec).join('')}</div>`;
+}
+function ago(ts) { if (!ts) return ''; const s = Date.now() / 1000 - ts; if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min'; if (s < 86400) return Math.round(s / 3600) + ' h'; if (s < 604800) return Math.round(s / 86400) + ' d'; const d = new Date(ts * 1000); return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`; }
+async function doAction(body, msgEl, btn) {
+  if (body.confirm && !confirm(body.confirm)) return;
+  delete body.confirm;
+  if (btn) btn.disabled = true;
+  if (msgEl) { msgEl.className = 'msg hn'; msgEl.textContent = t('saving'); }
+  try {
+    const r = await post('/hub/api/action', body);
+    if (msgEl) { msgEl.className = 'msg ok'; msgEl.textContent = r.message || t('saved'); }
+    D.saved = Date.now(); loadSlow();
+  } catch (e) { if (msgEl) { msgEl.className = 'msg err'; msgEl.textContent = e.message; } else alert(e.message); }
+  finally { if (btn) btn.disabled = false; }
+  if (tab === 'resources') loadResources();
+}
+async function openDoc(name) {
+  const r = $('reader'); r.hidden = false;
+  r.innerHTML = `<div class="rbar"><button data-rclose>${t('back')}</button><span class="hn">${esc(name)}</span></div><div class="md">${t('loading')}</div>`;
+  const j = await get(`/hub/api/doc?id=${encodeURIComponent(D.itemId)}&name=${encodeURIComponent(name)}`);
+  r.querySelector('.md').innerHTML = j && j.text != null ? md(j.text) : `<p class="t-bad">${esc(t('read', {e: (j && j.error) || '?'}))}</p>`;
+}
+/* a small Markdown subset; everything is escaped first */
+function md(src) {
+  const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, x, u) => /^https?:/.test(u) ? `<a href="${u}" target="_blank" rel="noopener">${x}</a>` : `${x} <code>${u}</code>`);
+  const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+  const Ls = src.replace(/\r/g, '').split('\n'); let out = '', i = 0;
+  while (i < Ls.length) {
+    const l = Ls[i];
+    if (/^```/.test(l)) { const b = []; i++; while (i < Ls.length && !/^```/.test(Ls[i])) b.push(Ls[i++]); i++; out += `<pre><code>${esc(b.join('\n'))}</code></pre>`; continue; }
+    const h = l.match(/^(#{1,4})\s+(.*)/); if (h) { out += `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`; i++; continue; }
+    if (/^\s*\|/.test(l) && i + 1 < Ls.length && /^\s*\|?\s*:?-{2,}/.test(Ls[i + 1])) { let tb = `<table><thead><tr>${cells(l).map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>`; i += 2; while (i < Ls.length && /^\s*\|/.test(Ls[i])) tb += `<tr>${cells(Ls[i++]).map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`; out += tb + '</tbody></table>'; continue; }
+    if (/^\s*([-*]|\d+\.)\s+/.test(l)) { const o = /^\s*\d+\./.test(l); let b = ''; while (i < Ls.length && /^\s*([-*]|\d+\.)\s+/.test(Ls[i])) b += `<li>${inline(Ls[i++].replace(/^\s*([-*]|\d+\.)\s+/, ''))}</li>`; out += o ? `<ol>${b}</ol>` : `<ul>${b}</ul>`; continue; }
+    if (/^>\s?/.test(l)) { const b = []; while (i < Ls.length && /^>\s?/.test(Ls[i])) b.push(Ls[i++].replace(/^>\s?/, '')); out += `<blockquote>${inline(b.join(' '))}</blockquote>`; continue; }
+    if (!l.trim()) { i++; continue; }
+    const b = []; while (i < Ls.length && Ls[i].trim() && !/^(#{1,4}\s|```|\s*\||>|\s*([-*]|\d+\.)\s)/.test(Ls[i])) b.push(Ls[i++]); if (!b.length) b.push(Ls[i++]); out += `<p>${inline(b.join(' '))}</p>`;
   }
-  return box;
+  return out;
+}
+
+/* ------------------------------------------------------------------ events */
+document.addEventListener('click', (ev) => {
+  const e = ev.target.closest('[data-sub],[data-item],[data-act],[data-stop],[data-close],[data-rclose],[data-doc],[data-toggle],[data-stagesave],[data-field]');
+  if (!e) return;
+  if (e.dataset.sub) { const [view, k] = e.dataset.sub.split(/:(.*)/s); sub[view] = k; remember('cuecut-hub-sub-' + view, k); return render(); }
+  if (e.dataset.item) return openItem(e.dataset.item);
+  if (e.dataset.act) return doAction(JSON.parse(e.dataset.act), null, e);
+  if (e.dataset.stop) return post('/hub/api/stop', {key: e.dataset.stop}).catch((x) => alert(x.message)).then(loadPages);
+  if (e.hasAttribute('data-close')) return closeItem();
+  if (e.hasAttribute('data-rclose')) { $('reader').hidden = true; return; }
+  if (e.dataset.doc) return openDoc(e.dataset.doc);
+  if (e.hasAttribute('data-toggle')) return e.closest('.box').classList.toggle('editing');
+  if (e.hasAttribute('data-stagesave')) {
+    const box = e.closest('.box');
+    return doAction({action: box.dataset.sact, item: D.itemId, target: box.dataset.stage, value: {state: box.querySelector('select').value || null, note: box.querySelector('input').value}}, box.querySelector('.msg'), e);
+  }
+  if (e.dataset.field) {
+    const spec = JSON.parse(e.dataset.field), line = e.closest('.line'), ctl = line.querySelector('input,select');
+    let value = spec.clear ? null : ctl.value;
+    if (!spec.clear && spec.kind === 'number') { value = parseInt(value, 10); if (!(value >= 0)) { line.querySelector('.msg').textContent = '?'; return; } }
+    return doAction({action: spec.action, item: D.itemId, value, confirm: spec.confirm}, line.querySelector('.msg'), e);
+  }
+});
+document.addEventListener('change', (ev) => {
+  const e = ev.target;
+  if (e.dataset.sel) { const a = JSON.parse(e.dataset.sel); a.value = e.value; doAction(a, null, e); }
+  if (e.dataset.input) { const a = JSON.parse(e.dataset.input); a.value = e.value.trim(); doAction(a, null, e); }
+});
+document.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape') return; if (!$('reader').hidden) $('reader').hidden = true; else if (!$('drawer').hidden) closeItem(); });
+
+/* ------------------------------------------------------------------ loading and switching */
+const TABS = ['tasks', 'progress', 'pages', 'resources'];
+const editing = () => { const a = document.activeElement; return a && $('view').contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
+function shown(k) { const x = D[k]; return x !== null && x !== undefined && !(k === 'tasks' && !x.buckets) && !(k === 'progress' && !x.rows) && !(k === 'pages' && !x.pages) && !(k === 'resources' && !x.cards); }
+function drawTabs() {
+  const extra = (D.manifest && D.manifest.extra_tabs) || [];
+  const wanted = (D.manifest && D.manifest.tabs) || TABS;
+  const T = D.tasks && D.tasks.buckets ? (D.tasks.buckets.todo || []).filter((x) => (D.tasks.urgent || []).includes(x.group)).length : 0;
+  $('tabs').innerHTML = TABS.filter((k) => wanted.includes(k)).map((k) => `<button data-tab="${k}" ${shown(k) || D[k] === null ? '' : 'hidden'} class="${tab === k ? 'on' : ''}">${t(k)}${k === 'tasks' && T ? ` <span class="count">${T}</span>` : ''}</button>`).join('')
+    + extra.map((x) => `<button data-tab="x:${esc(x.key)}" class="${tab === 'x:' + x.key ? 'on' : ''}">${esc(x.label)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => setTab(b.dataset.tab));
 }
 function render() {
-  for (const b of document.querySelectorAll('.htabs button')) {
-    b.classList.toggle('on', b.dataset.tab === UI.tab);
-    b.textContent = t(b.dataset.tab);
-    const n = b.dataset.tab === 'tasks' ? pages.filter((p) => bucket(p) === 'todo').length : 0;
-    if (n) b.append(' ', el('span', 'count', String(n)));
-  }
+  drawTabs();
   $('search').placeholder = t('search');
   $('langbtn').textContent = lang() === 'en' ? '中文' : 'English';
-  const q = $('search').value.trim().toLowerCase();
-  const hit = (p) => !q || [p.title, p.folder, p.media, p.round?.message, ...Object.values(p.meta || {})].join(' ').toLowerCase().includes(q);
-  const box = $('list');
-  box.textContent = '';
-  const bar = el('div', 'toolbar');
-  let rows;
-  if (UI.tab === 'tasks') {
-    const n = (b) => pages.filter((p) => bucket(p) === b).length;
-    bar.append(chips([['todo', t('todo'), n('todo')], ['doing', t('doing'), n('doing')], ['fin', t('fin'), n('fin')]], UI.task,
-      (k) => { UI.task = k; remember('cuecut-hub-task', k); render(); }));
-    rows = pages.filter((p) => bucket(p) === UI.task);
-  } else {
-    const kinds = ['video', 'audio', 'text', 'remotion'].filter((k) => pages.some((p) => p.kind === k));
-    bar.append(chips([['every', t('every'), pages.length], ...kinds.map((k) => [k, t(k), pages.filter((p) => p.kind === k).length])],
-      UI.kind, (k) => { UI.kind = k; remember('cuecut-hub-kind', k); render(); }));
-    rows = pages.filter((p) => UI.kind === 'every' || p.kind === UI.kind);
-  }
-  const running = pages.filter((p) => p.running).length, open = pages.reduce((a, p) => a + (p.counts?.open || 0), 0);
-  bar.append(el('span', 'sp'), el('span', 'muted', t('live', {n: running, o: open})));
-  box.append(bar);
-  rows = rows.filter(hit);
-  if (!pages.length) box.append(el('p', 'muted empty', t('empty')));
-  else if (!rows.length) box.append(el('p', 'muted empty', q ? t('nomatch') : t('none')));
-  else for (const p of rows) box.append(rowOf(p));
+  $('search').style.visibility = tab === 'resources' || tab.startsWith('x:') ? 'hidden' : '';
+  const el = $('view');
+  if (tab.startsWith('x:')) { const x = ((D.manifest && D.manifest.extra_tabs) || []).find((y) => 'x:' + y.key === tab); if (x && !el.querySelector('#xframe')) renderExtra(el, x); return; }
+  ({tasks: renderTasks, progress: renderProgress, pages: renderPages, resources: renderResources}[tab] || renderTasks)(el);
 }
-async function load() {
-  try {
-    ({pages} = await (await fetch('/hub/api/list', {cache: 'no-store'})).json());
-    $('live').className = 'dot';
-  } catch { $('live').className = 'dot err'; }
+const soft = () => { if (!editing()) render(); };
+function setTab(k) { tab = k; remember('cuecut-hub-tab', k); $('view').innerHTML = ''; if (k === 'resources') loadResources(); render(); }
+async function loadSlow() {
+  const [T, P] = await Promise.all([get('/hub/api/tasks'), get('/hub/api/progress')]);
+  D.tasks = T || {}; D.progress = P || {};
+  $('live').className = 'dot' + (D.progress.error || D.tasks.error ? ' err' : D.progress.computing ? ' busy' : '');
+  if (D.itemId && D.saved && (D.progress.generated || 0) * 1000 > D.saved) { D.saved = 0; openItem(D.itemId); }
+  if (tab === 'tasks' || tab === 'progress') soft(); else drawTabs();
+}
+async function loadPages() { D.pages = (await get('/hub/api/pages')) || {}; if (tab === 'pages') soft(); else drawTabs(); }
+async function loadResources() { D.resources = (await get('/hub/api/resources')) || {}; if (tab === 'resources') soft(); }
+async function start() {
+  D.manifest = (await get('/hub/api/manifest')) || {};
+  if (D.manifest.title) { $('htitle').textContent = D.manifest.title; document.title = D.manifest.title; }
+  if (!TABS.includes(tab) && !tab.startsWith('x:')) tab = 'tasks';
+  render();
+  await Promise.all([loadSlow(), loadPages()]);
+  if (tab === 'resources') loadResources();
   render();
 }
-for (const b of document.querySelectorAll('.htabs button')) b.onclick = () => { UI.tab = b.dataset.tab; remember('cuecut-hub-tab', UI.tab); render(); };
 $('search').addEventListener('input', render);
-$('langbtn').onclick = () => { toggleLang(); render(); };
-render();
-load();
-setInterval(() => { if (!document.hidden) load(); }, 5000);
+$('langbtn').onclick = () => { toggleLang(); render(); if (D.item) drawItem(); };
+start();
+setInterval(() => { if (!document.hidden) loadPages(); }, 5000);
+setInterval(() => { if (!document.hidden) loadSlow(); }, 20000);
+setInterval(() => { if (!document.hidden && D.saved) loadSlow(); }, 5000);
+setInterval(() => { if (!document.hidden && tab === 'resources') loadResources(); }, 5000);
 </script>
 </body>
 </html>

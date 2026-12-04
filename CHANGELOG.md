@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.0 (2026-12-04)
+
+The hub becomes a production desk you can point at your own work, through a small JSON protocol
+([docs/HUB.md](docs/HUB.md), version 1).
+
+- **Four tabs and a detail panel.** **Tasks** (To do / In progress / Done, grouped, with actions), **Progress** (one
+  row per project: number, date, stage columns and destination columns with their figures, filters, lists),
+  **Pages** (every review page with filters, Open and Stop) and **Resources** (meters, queues and their controls).
+  Clicking a project opens a panel with editable fields, links, next steps, cards, stages you can mark, and
+  documents read in a small Markdown reader. Extra tabs can frame a server's own pages.
+- **The protocol**: `/hub/api/manifest`, `tasks`, `progress`, `item`, `doc`, `pages`, `resources` and
+  `POST /hub/api/action`. The page draws only what these return, so the same page sits in front of `cuecut hub` or
+  in front of your own server, which serves it from the installed package. Any text may be `{en, zh}`, and
+  `manifest.labels` renames the page's words for your work.
+- **Providers**: `"hub": {"provider": "module:attr"}` (or `"path/to/file.py:attr"`) in the home config adds
+  progress, the detail panel, tasks, resource cards and actions to `cuecut hub`. A broken provider shows its error
+  and never breaks the page. `examples/hub_provider.py` is a demo of every part.
+- **Resources** of the local machine without dependencies: CPU, memory, fixed disks (Windows) or the root and home
+  file systems, and NVIDIA GPUs through `nvidia-smi`.
+
 ## 0.1.2 (2026-12-04)
 
 - **The hub page has two tabs.** **Tasks** splits the folders into **To do** (the reviewer's move, with something

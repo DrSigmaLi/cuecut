@@ -9,13 +9,16 @@ entry starts `cuecut serve <folder> --port <free port in the pool> --idle-exit <
 on the entry's port, waits for it, and redirects there. A page server ends itself after the idle time and is started
 again on the next visit. The hub's liveness probe sends X-CueCut-Probe so it does not keep a page alive.
 
-Routes: /  the hub page;  /hub/api/list;  /hub/open/<key>;  POST /hub/api/remove {key};  POST /hub/api/stop {key}.
+Routes: /  the hub page;  /hub/api/list;  /hub/open/<key>;  POST /hub/api/remove {key};  POST /hub/api/stop {key};
+and the hub protocol the page reads (docs/HUB.md, hubproto.py): /hub/api/manifest, tasks, progress, item, doc,
+pages, resources and POST /hub/api/action.
 
-The page has two tabs. Tasks splits the folders by whose move it is: To do (`needs_you`, the reviewer's move with
-something to look at), In progress (handed back, with the agent) and Done (`done`: the cut on disk is the approved
-one). All lists every folder, filtered by `kind` (video, audio, text, remotion) and by search. A row of the list
-carries `kind` and `done` besides the fields below. Stop ends a page server the hub started; the next Open starts
-it again.
+The page (web/hub.html) has four tabs, Tasks, Progress, Pages and Resources, and a detail panel; it reads only the
+hub protocol (docs/HUB.md). Here Tasks splits the folders by whose move it is: To do (`needs_you`, the reviewer's
+move with something to look at), In progress (handed back, with the agent) and Done (`done`: the cut on disk is the
+approved one); Pages lists every folder, filtered by `kind`; Resources shows this machine. A provider named in the
+home config adds Progress, the detail panel and its own tasks and resource cards. A row of /hub/api/list carries
+`kind` and `done` besides the fields below. Stop ends a page server the hub started; the next Open starts it again.
 
 For integrations (API version 1):
     meta     `cuecut submit <folder> --meta owner=ana --meta lang=de` (or api.submit(..., meta={...})) keeps
@@ -42,9 +45,9 @@ import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
-from . import api
+from . import api, hubproto
 from . import config as config_mod
 from . import lan_gate
 from .server import PROBE_HEADER, WEB, mode_of
@@ -286,6 +289,22 @@ def make_hub_server(hub: Hub, port: int) -> ThreadingHTTPServer:
                 return self.wfile.write(body)
             if path == "/hub/api/list":
                 return self.send_json({"pages": hub.listing()})
+            # the hub protocol (docs/HUB.md): what the page's tabs and detail panel read
+            if path == "/hub/api/manifest":
+                return self.send_json(hubproto.manifest())
+            if path == "/hub/api/tasks":
+                return self.send_json(hubproto.tasks(hub.listing()))
+            if path == "/hub/api/pages":
+                return self.send_json(hubproto.pages(hub.listing()))
+            if path == "/hub/api/resources":
+                return self.send_json(hubproto.resources())
+            if path == "/hub/api/progress":
+                return self.send_json(hubproto.progress())
+            qs = parse_qs(urlparse(self.path).query)
+            if path == "/hub/api/item":
+                return self.send_json(hubproto.item((qs.get("id") or [""])[0]))
+            if path == "/hub/api/doc":
+                return self.send_json(hubproto.doc((qs.get("id") or [""])[0], (qs.get("name") or [""])[0]))
             if path.startswith("/hub/open/"):
                 key = unquote(path[len("/hub/open/"):])
                 try:
@@ -306,13 +325,17 @@ def make_hub_server(hub: Hub, port: int) -> ThreadingHTTPServer:
             if not lan_gate.admit(self, hub.token):
                 return
             path = urlparse(self.path).path
-            if path not in ("/hub/api/remove", "/hub/api/stop"):
+            if path not in ("/hub/api/remove", "/hub/api/stop", "/hub/api/action"):
                 return self.send_json({"error": "not found"}, 404)
             n = int(self.headers.get("Content-Length") or 0)
             try:
-                key = json.loads(self.rfile.read(n) or b"{}").get("key", "")
+                body = json.loads(self.rfile.read(n) or b"{}")
+                key = body.get("key", "")
             except (json.JSONDecodeError, AttributeError):
-                return self.send_json({"error": "body must be {\"key\": ...}"}, 400)
+                return self.send_json({"error": "body must be a JSON object"}, 400)
+            if path == "/hub/api/action":
+                res = hubproto.action(body)
+                return self.send_json(res, 400 if res.get("error") else 200)
             if path == "/hub/api/remove":
                 return self.send_json({"removed": remove(key)})
             try:

@@ -1,0 +1,119 @@
+# The hub page and its protocol (version 1)
+
+`cuecut hub` serves one page with four tabs: **Tasks** (what waits for whom), **Progress** (one row per project
+with its stages and its destinations), **Pages** (every review page, with filters) and **Resources** (the machine:
+CPU, memory, disks, GPU and any queues you add). Clicking a project opens a **detail panel** with fields you can
+edit, links, next steps, stages, cards and documents.
+
+The page knows nothing about your work. It reads a small JSON protocol, so the same page can sit in front of
+CueCut's own register or in front of your own server:
+
+- **CueCut's reference server** (`cuecut hub`) answers every route for the folders you submitted: tasks from their
+  rounds, the pages list, and the local machine's resources. Progress and the detail panel are empty until a
+  provider fills them.
+- **A provider** is a Python object you name in `~/.cuecut/config.json` (`"hub": {"provider": "module:attr"}` or
+  `"hub": {"provider": "path/to/file.py:attr"}`). The reference server calls it and merges what it returns.
+- **Your own server** can implement the routes below and serve the page from the installed package
+  (`cuecut.server.WEB / "hub.html"`, with `/_desk/` mapped to `cuecut.server.WEB`). That is how a team keeps its
+  own register, commands and links while using this page.
+
+Every field below is optional unless marked; the page draws what it gets. Within version 1 fields are only added.
+
+## Routes
+
+| Method | Path | Answer |
+|---|---|---|
+| GET | `/hub/api/manifest` | `{protocol: 1, title, tabs: [..], extra_tabs: [{key, label, url}], labels: {key: text}}` |
+| GET | `/hub/api/tasks` | `{generated, computing, note, groups: {key: label}, urgent: [group], buckets: {todo, doing, done}}` |
+| GET | `/hub/api/progress` | `{generated, computing, columns, routes, filters, rows, lists, errors}` |
+| GET | `/hub/api/item?id=` | `{ok, title, sub, notice, sections}` or `{ok: false, message}` |
+| GET | `/hub/api/doc?id=&name=` | `{text}` or `{error}`: one document an item listed |
+| GET | `/hub/api/pages` | `{pages, filters}` |
+| GET | `/hub/api/resources` | `{note, cards}` |
+| POST | `/hub/api/action` | `{action, item?, target?, value?}` → `{ok, message}` or `{error}` |
+| POST | `/hub/api/stop` | `{key}` → `{state}` |
+| GET | `/hub/open/<key>` | starts the page if needed and redirects to it (the reference server) |
+
+`labels` renames the page's own words for your work, for example `{"number": "Episode", "lists": "Playlists"}`;
+the keys are those of the `L` table in `cuecut/web/hub.html` (`tasks`, `progress`, `pages`, `resources`, `number`,
+`title`, `when`, `lists`, `legend`, ...). `generated` is a Unix time; `computing` true means a newer answer is being prepared. A server that has no answer for
+a route returns `{}` or 404; the page then hides the tab.
+
+## Shared shapes
+
+- **text**: any text field may be a string or `{en, zh}`; the page shows the interface language's.
+- **tone**: `done` (green), `wait` (yellow: your move), `wip` (purple: someone else is on it), `scheduled` (blue),
+  `bad` (red), `muted`, or empty.
+- **when**: `{date: "YYYY-MM-DD", label, tone, tip}`; the page writes `label MM-DD weekday` in the tone's colour.
+- **action**: `{action, label, confirm?, value?}`. Pressing it posts `{action, item, target, value}` to
+  `/hub/api/action`; `confirm` asks first.
+
+## Tasks
+
+`buckets.todo`, `buckets.doing` and `buckets.done` are lists of tasks:
+`{group, label, sub, text, ref, when, item, open, at, actions}`. The page groups each bucket by `group` (titled by
+`groups[group]`, or by the task's own `group_label`), opens the groups named in `urgent` and the short ones, and
+collapses the rest. `item` makes the label open the detail panel; `open` is a link the **Open** button follows.
+
+## Progress
+
+- `columns`: `[{key, label, sub}]`, the stage columns. A row's `cells[key]` is `{state, short, detail, open}` with
+  `state` one of `todo`, `wip`, `wait`, `done`, `skip`, `bad`.
+- `routes`: `[{key, label}]`, the destination columns. A row's `routes[key]` is `{value, label, tone, url, tip}`:
+  a `value` (a number) is drawn large in green, otherwise `label` as a chip in its tone.
+- `rows`: `[{id, number: {text, tone, tip}, title, sub, when, cells, routes, filters: [key], sort}]`, drawn in
+  `sort` order. `filters` lists the keys of `filters` ( `[{key, label}]`) the row belongs to; the page shows a chip
+  per filter and an **All** chip.
+- `lists`: `[{key, title, subtitle, description, sections: [{title, items: [{item, label, title, right}]}]}]`,
+  shown under the extra chip **Lists** (for example playlists or series).
+
+## Detail panel
+
+`sections` is a list; each has a `type` and a `title`:
+
+| type | fields | drawn as |
+|---|---|---|
+| `fields` | `fields: [{label, value, tone, edit}]`, `edit` = `{action, kind: number\|select\|text, value, options: [[value, label]], clear, confirm}` | label and value; an `edit` adds the control and a **Save** (and **Clear**) button |
+| `links` | `links: [{label, url, note}]` | an **Open** button per link |
+| `steps` | `items: [{who, tone, text, ref}]` | one line per step, `who` as a badge |
+| `cards` | `cards: [{title, pill: {text, tone}, lines: [{text, tone}], images: [url], details: [{title, lines}]}]` | a box per card |
+| `stages` | `stages: [{key, label, state, state_label, detail, note}]`, `edit` = `{action, options: [[value, label]]}` | a box per stage, with **Mark**: a state and a note posted as `{action, item, target: key, value: {state, note}}` |
+| `docs` | `docs: [{name, kind, mtime, heading}]` | a list; a click reads `/hub/api/doc?id=&name=` into a reader (a small Markdown subset) |
+
+## Pages
+
+`pages`: `[{key, group, group_title, group_sub, group_when, title, label, when, filter, state, chips, lines, open,
+stoppable}]`. `state` is `running`, `starting`, `stopped`, `error` or `unknown`; `chips` are `{text, tone, tip}`;
+`lines` are `{text, tone}` drawn under the state. Rows are grouped by `group` in list order. `filters`:
+`[{key, label}]` adds a chip per `filter` value.
+
+## Resources
+
+`cards`: `[{title, sub, age, note, meters, inputs, sections}]`:
+
+- `meters`: `[{label, frac, text}]`, a bar from 0 to 1; above 0.75 it turns yellow and above 0.92 red.
+- `inputs`: `[{action, target, label, value, kind: "time"}]`: a field whose change posts its value.
+- `sections`: `[{title, items: [{pill: {text, tone}, label, subs: [{text, tone}], right, select, buttons}]}]` with
+  `select` = `{action, target, value, options: [[value, label]]}` and `buttons` = `[action + target]`.
+
+The reference server fills one card for the local machine (CPU, memory, each fixed disk, and each NVIDIA GPU
+through `nvidia-smi` when it is on the PATH). A provider's `resources()` adds its own cards after it.
+
+## Provider
+
+Any of these methods may be missing; each returns the route's JSON (or a part of it) and should be quick, because
+the page asks every few seconds:
+
+```python
+class Provider:
+    def tasks(self) -> dict: ...                 # merged into /hub/api/tasks (buckets appended, groups updated)
+    def progress(self) -> dict: ...              # /hub/api/progress
+    def item(self, id: str) -> dict: ...         # /hub/api/item
+    def doc(self, id: str, name: str) -> dict: ...
+    def action(self, body: dict) -> dict: ...    # /hub/api/action, for anything the reference server does not own
+    def resources(self) -> list[dict]: ...       # cards appended to /hub/api/resources
+    def extra_tabs(self) -> list[dict]: ...      # [{key, label, url}], shown as frames
+```
+
+A provider runs in the hub's process with your rights, like a hook in your home config; CueCut never loads one from
+a review folder.

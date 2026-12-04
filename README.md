@@ -229,11 +229,14 @@ cuecut hub                                  # http://127.0.0.1:8700/
 cuecut submit ./ep12 --title "EP12 rough cut v03" --ready
 ```
 
-The hub lists each submitted folder, marked *ready* or *in progress*, with its kind (video, audio, text, Remotion),
-its note counts and whose move it is. **Tasks** splits the folders into **To do** (the reviewer's move, with
-something to look at), **In progress** (handed back, with the agent) and **Done** (the cut on disk is the approved
-one; a later change to the files takes it out again). **All** lists every folder, filtered by kind; the search box
-filters both. **Open** starts
+The hub page has four tabs. **Tasks** splits the folders into **To do** (the reviewer's move, with something to
+look at), **In progress** (handed back, with the agent) and **Done** (the cut on disk is the approved one; a later
+change to the files takes it out again). **Pages** lists every folder, marked *ready* or *in progress*, with its
+kind, note counts and whose move it is, filtered by kind. **Resources** shows this machine: CPU, memory, disks and
+each NVIDIA GPU. **Progress** and a **detail panel** (editable fields, stages, cards, documents) appear when you add
+a provider: a Python object named in `~/.cuecut/config.json` that tells the hub about your projects, or your own
+server answering the same JSON routes. The protocol is [docs/HUB.md](docs/HUB.md);
+[examples/hub_provider.py](examples/hub_provider.py) fills every part with made-up data. **Open** starts
 `cuecut serve` on a free port from `--pool` (default 8701–8799) if none is running, and redirects to it. Page
 servers started by the hub exit after `--idle-exit` seconds without a request (default 3 h) and start again on the
 next visit; **Stop** ends one now. The register is `~/.cuecut/hub.json` (`CUECUT_HOME` overrides the folder). `--meta key=value`
