@@ -233,7 +233,8 @@ async function roundAction(action, done) {
     const r = await fetch('/api/round', {method: 'POST', body: JSON.stringify({action}),
       headers: {'Content-Type': 'application/json', 'X-CueCut-Reviewer': 'page'}});
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body.error || `${r.status}`);
+    S.gate = body.gate ? tf('gateRefused', {g: body.gate}) + (body.output ? `\n${body.output}` : '') : '';
+    if (!r.ok) { renderRound(); throw new Error(body.error || `${r.status}`); }
     S.round = body;
     renderRound();
     toast(t(done));
@@ -263,7 +264,8 @@ function renderRound() {
   }
   $('round-state').textContent = `${tf('roundN', {n: r.round})} · ${line}`;
   $('round-msg').textContent = msg;
-  $('round-warn').textContent = S.cfg?.untrusted ? tf('untrusted', {cmd: S.cfg.trustCmd}) : '';
+  $('round-warn').textContent = [S.gate, S.cfg?.untrusted ? tf('untrusted', {cmd: S.cfg.trustCmd}) : '']
+    .filter(Boolean).join('\n');
   ap.textContent = t('approve');
   ap.disabled = !r.approve_allowed;
   ap.title = r.open_notes ? tf('approveBlocked', {n: r.open_notes}) : '';

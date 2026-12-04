@@ -28,6 +28,14 @@ directory is the review folder. Nothing waits for it, nothing is undone when it 
 code, time and the first 4 KB of output go to <state_dir>/hooks.log. A command-line call waits for its hooks before
 the process exits.
 
+Gates are the other half: a command that can refuse a step. Same two places, same trust rule:
+
+    {"gates": [{"name": "layout check", "before": ["ready"], "run": ["my-check", "{folder}"], "timeout": 300}]}
+
+`before` is ready (the agent returns the turn) and/or approve (the reviewer approves the cut). Gates run in
+order before anything changes; exit 0 passes, anything else or the timeout (default 120 s) refuses: `ready`
+exits 4 and prints the output, the page shows it under the round, and a gate.failed event is written.
+
 A hook is a wake-up, not a delivery guarantee: the process may be gone, the machine asleep. A program that must see
 every event keeps a cursor and reads `cuecut notes <folder> tail --json --since <seq>` when it is woken or starts.
 """
@@ -189,6 +197,32 @@ def _run_hook(cfg, entry: dict, ev: dict) -> None:
                        f"{json.dumps(argv, ensure_ascii=False)}", out)
 
 
+GATE_TIMEOUT = 120
+
+
+def check_gates(cfg, step: str, rnd: int, message: str = "") -> tuple[str, int | None, str] | None:
+    """Run the gates before `step` (ready | approve) in order. None when all pass, else the first refusal:
+    (name, exit code or None, output). A gate is {"name", "before": [steps], "run": [argv], "timeout"}; its
+    stdin is {"step", "folder", "round", "message"}, {folder} {step} {round} are replaced in `run`, and
+    exit 0 passes. A broken config.json refuses too: a gate that cannot be read must not pass by default."""
+    try:
+        gates = [g for g in effective(cfg, "gates") if step in g["before"]]
+    except ConfigError as e:
+        return "configuration", None, str(e)
+    payload = json.dumps({"step": step, "folder": cfg.folder.resolve().as_posix(), "round": rnd,
+                          "message": message}, ensure_ascii=False) + "\n"
+    for g in gates:
+        argv = expand(g["run"], {"folder": cfg.folder, "step": step, "round": rnd})
+        code, out, secs = run_command(argv, cfg.folder, payload,
+                                      {"CUECUT_GATE_STEP": step, "CUECUT_FOLDER": cfg.folder},
+                                      float(g.get("timeout") or GATE_TIMEOUT))
+        log(cfg.state_dir, f"gate {g['source']} {g['name']!r} before {step} exit={code} {secs:.1f}s "
+                           f"{json.dumps(argv, ensure_ascii=False)}", out)
+        if code != 0:
+            return g["name"], code, out
+    return None
+
+
 def attach(folder) -> None:
     """Run the folder's hooks on each of its events. Called by api.Folder for every folder a program opens."""
     cfg = folder.config
@@ -204,3 +238,4 @@ def attach(folder) -> None:
             threading.Thread(target=_run_hook, args=(cfg, h, ev), name=f"cuecut-hook-{ev['seq']}").start()
 
     folder.store.listeners.append(on_event)
+    folder.rounds.gates = lambda step, message="": check_gates(cfg, step, folder.store.current_round(), message)

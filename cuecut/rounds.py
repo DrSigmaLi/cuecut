@@ -44,6 +44,15 @@ class RoundError(ValueError):
     pass
 
 
+class GateRefused(RoundError):
+    """A gate (hooks.py) refused `ready` or an approval. `gate` is its name, `output` what it printed."""
+
+    def __init__(self, gate: str, step: str, exit_code: int | None, output: str):
+        self.gate, self.step, self.exit_code, self.output = gate, step, exit_code, output
+        why = "timed out or could not start" if exit_code is None else f"exit {exit_code}"
+        super().__init__(f"gate '{gate}' refused {step} ({why})" + (f":\n{output}" if output else ""))
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -58,6 +67,8 @@ class RoundStore:
         self.cut_files = cut_files
         self.folder = Path(folder)
         self.path = notes.dir / "round.json"
+        # set by api.Folder: runs the gates of a step, returns None or (gate name, exit code, output)
+        self.gates: Callable[[str, str], tuple[str, int | None, str] | None] | None = None
 
     # ------------------------------------------------------------------ io
     def _load(self) -> dict:
@@ -135,6 +146,20 @@ class RoundStore:
                                       "files": [{"path": f["path"], "sha256": f["sha256"]} for f in approved["files"]]},
         }
 
+    def _gate(self, step: str, message: str = "") -> None:
+        """Run the step's gates before anything changes; a refusal is recorded and raised as GateRefused."""
+        refused = self.gates(step, message) if self.gates else None
+        if not refused:
+            return
+        name, code, output = refused
+        output = output.strip()[:4000]
+        with self.notes._locked():
+            rnd = self._load()["round"]
+            self.notes._event("GATE", f"r{rnd}", f"{_quote(name)} refused {step} exit={code}",
+                              ev_kind="gate.failed", rnd=rnd,
+                              data={"gate": name, "before": step, "exit": code, "output": output})
+        raise GateRefused(name, step, code, output)
+
     # ------------------------------------------------------------------ the reviewer's steps
     def handback(self) -> tuple[dict, bool]:
         """The reviewer is done marking. True when this made a new hand-back, False when nothing changed since
@@ -169,6 +194,8 @@ class RoundStore:
         before = self._stamps()
         if not before:
             raise RoundError("nothing to approve: none of the files this page plays exists")
+        self._gate("approve")
+        before = self._stamps()  # a gate may take a while; approve what is on disk once it passed
         hashes = {self._rel(p): sha256_file(p) for p in self._files()}  # outside the lock: a long video takes a while
         with self.notes._locked():
             if self._stamps() != before:
@@ -215,6 +242,10 @@ class RoundStore:
     def ready(self, message: str = "") -> dict:
         """The agent returns the turn: the notes are handled, or a new cut is there to look at."""
         message = " ".join((message or "").split())
+        doc = self._load()
+        if doc["turn"] == "approved" and self._still_approved(doc["approved"]):
+            raise RoundError("this cut is approved; there is nothing to return")
+        self._gate("ready", message)
         with self.notes._locked():
             doc = self._load()
             if doc["turn"] == "approved" and self._still_approved(doc["approved"]):

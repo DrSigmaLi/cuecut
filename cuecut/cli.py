@@ -10,7 +10,7 @@
   cuecut notes  <folder> tail   [--follow]                print events.log (and keep following it)
   cuecut notes  <folder> tail   --json [--since SEQ] [--follow]   print events.jsonl after SEQ (for programs)
   cuecut notes  <folder> wait   [--timeout S]             block until the reviewer hands the round back or approves
-  cuecut notes  <folder> ready  ["<message>"]             return the turn to the reviewer
+  cuecut notes  <folder> ready  ["<message>"]             return the turn to the reviewer (exit 4: a gate refused)
   cuecut notes  <folder> round  [--json]                  whose move it is, and whether the cut is approved
   cuecut hub    [--port 8700] [--pool 8701-8799] [--lan] [--idle-exit 10800]
   cuecut submit <folder> [--title T] [--ready]
@@ -25,9 +25,10 @@ import time
 
 from . import __version__, api
 from . import config as config_mod
-from .api import STATUSES, NoteError, RoundError
+from .api import STATUSES, GateRefused, NoteError, RoundError
 
 EXIT_TIMEOUT = 3
+EXIT_GATE = 4
 
 
 def _fmt_t(t) -> str:
@@ -120,6 +121,9 @@ def cmd_notes(a) -> int:
     except KeyError as e:
         print(f"no note {e.args[0]}", file=sys.stderr)
         return 1
+    except GateRefused as e:
+        print(str(e), file=sys.stderr)
+        return EXIT_GATE
     except (NoteError, RoundError) as e:
         print(str(e), file=sys.stderr)
         return 2

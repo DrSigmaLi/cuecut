@@ -5,6 +5,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 import threading
 import unittest
 from contextlib import redirect_stdout
@@ -189,7 +191,7 @@ def join_hooks(timeout=20):
             t.join(timeout)
 
 
-class HookTest(Folder):
+class HookBase(Folder):
     def setUp(self):
         super().setUp()
         self.home = Path(self.tmp.name) / "_home"
@@ -223,6 +225,7 @@ class HookTest(Folder):
             return []
         return [json.loads(ln) for ln in self.out.read_text(encoding="utf-8").splitlines()]
 
+class HookTest(HookBase):
     def test_a_home_hook_runs_with_the_event(self):
         from cuecut import api
         self.write_home(hooks=[self.hook(["round.handback"], "{kind}", "r{round}", "{folder}")])
@@ -305,6 +308,79 @@ class HookTest(Folder):
             self.assertFalse(app.config_payload()["untrusted"])
         finally:
             srv.server_close()
+
+
+GATE = """import json, sys
+p = json.loads(sys.stdin.read())
+print("checked", p["step"], p["message"], sys.argv[2])
+sys.exit(int(sys.argv[1]))
+"""
+
+
+class GateTest(HookBase):
+    def gate(self, before, code, name="check"):
+        script = self.home / "gate.py"
+        script.write_text(GATE, encoding="utf-8")
+        return {"name": name, "before": before, "run": [sys.executable, str(script), str(code), "{step}"]}
+
+    def test_a_refusing_gate_stops_ready_and_records_why(self):
+        from cuecut import api
+        self.write_home(gates=[self.gate(["ready"], 0, "first"), self.gate(["ready"], 3, "layout")])
+        f = api.open_folder(self.dir)
+        f.add(0.1, "x")
+        f.rounds.handback()
+        with self.assertRaises(api.GateRefused) as cm:
+            f.ready("v2")
+        self.assertEqual((cm.exception.gate, cm.exception.exit_code), ("layout", 3))
+        self.assertIn("checked ready v2 ready", cm.exception.output)
+        self.assertEqual(f.round()["turn"], "agent")  # nothing changed
+        ev = list(f.events())[-1]
+        self.assertEqual((ev["kind"], ev["data"]["gate"], ev["data"]["before"], ev["data"]["exit"]),
+                         ("gate.failed", "layout", "ready", 3))
+        self.assertEqual(events.check(ev), [])
+        code, out = self.cli("notes", str(self.dir), "round")
+        self.assertEqual(code, 0)
+        # the command line: exit 4
+        err = io.StringIO()
+        from contextlib import redirect_stderr
+        with redirect_stderr(err):
+            self.assertEqual(self.cli("notes", str(self.dir), "ready", "v2")[0], cli.EXIT_GATE)
+        self.assertIn("gate 'layout' refused ready (exit 3)", err.getvalue())
+
+    def test_passing_gates_let_the_step_through(self):
+        from cuecut import api
+        self.write_home(gates=[self.gate(["ready", "approve"], 0)])
+        f = api.open_folder(self.dir)
+        self.assertEqual(f.ready("v2")["turn"], "reviewer")
+        self.assertEqual(f.rounds.approve()["turn"], "approved")
+        log = (self.cfg.state_dir / "hooks.log").read_text("utf-8")
+        self.assertIn("gate home 'check' before ready exit=0", log)
+        self.assertIn("gate home 'check' before approve exit=0", log)
+
+    def test_an_approval_refused_by_a_gate_over_http(self):
+        from cuecut.server import make_server
+        self.write_review(gates=[self.gate(["approve"], 1, "loudness")])
+        self.cli("trust", str(self.dir))
+        srv, app = make_server(config.load(self.dir), port=0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/round", method="POST",
+                                         data=json.dumps({"action": "approve"}).encode(),
+                                         headers={"Content-Type": "application/json", "X-CueCut-Reviewer": "page"})
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                urllib.request.urlopen(req, timeout=30)
+            body = json.loads(cm.exception.read())
+            self.assertEqual((cm.exception.code, body["gate"], body["exit"]), (409, "loudness", 1))
+            self.assertIn("checked approve", body["output"])
+            self.assertEqual(app.rounds.state()["turn"], "reviewer")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_untrusted_folder_gates_do_not_run(self):
+        from cuecut import api
+        self.write_review(gates=[self.gate(["ready"], 1)])
+        self.assertEqual(api.open_folder(self.dir).ready()["turn"], "reviewer")
 
 
 if __name__ == "__main__":

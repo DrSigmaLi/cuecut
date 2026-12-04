@@ -303,6 +303,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(r.reopen())
         except NoteError as e:
             return self.send_json({"error": str(e)}, 400)
+        except api.GateRefused as e:
+            return self.send_json({"error": f"gate '{e.gate}' refused", "gate": e.gate, "output": e.output,
+                                   "exit": e.exit_code}, 409)
         except api.RoundError as e:
             return self.send_json({"error": str(e)}, 409)
         self.send_json({"error": "action must be handback, approve or reopen"}, 400)

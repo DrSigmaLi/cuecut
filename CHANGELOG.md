@@ -22,6 +22,11 @@ and ships no client for any particular agent.
   `--revoke` withdraws it). A hook runs after the change is saved, on its own thread, never delays or undoes the
   change and is not retried; its result goes to `.review/hooks.log`. The page says when a folder's own hooks are
   not trusted. `cuecut/hooks.py` describes the format.
+- **Gates**: a command that can refuse a step. `{"name", "before": ["ready", "approve"], "run", "timeout"}` in
+  the same two places as hooks, under the same trust rule. Gates run in order before anything changes; exit 0
+  passes. A refusal leaves the round as it was, writes a `gate.failed` event, makes `cuecut notes <folder> ready`
+  exit 4 with the gate's output, and shows the output under the round on the page. `cuecut.api` raises
+  `GateRefused`.
 
 ## 0.0.3 (2026-12-04)
 

@@ -28,12 +28,12 @@ from . import hooks as _hooks
 from . import rounds as _rounds
 from .config import ConfigError
 from .notes import STATUSES, NoteError, NoteStore
-from .rounds import RoundError
+from .rounds import GateRefused, RoundError
 
 API_VERSION = 1
 
-__all__ = ["API_VERSION", "STATUSES", "ConfigError", "NoteError", "RoundError", "Folder", "open_folder",
-           "lan_token"]
+__all__ = ["API_VERSION", "STATUSES", "ConfigError", "NoteError", "RoundError", "GateRefused", "Folder",
+           "open_folder", "lan_token"]
 
 
 class Folder:
@@ -100,7 +100,8 @@ class Folder:
         return self.rounds.state()
 
     def ready(self, message: str = "") -> dict:
-        """Return the turn to the reviewer, with one line saying what changed. RoundError when the cut is approved."""
+        """Return the turn to the reviewer, with one line saying what changed. Runs the `ready` gates first:
+        GateRefused (a RoundError) when one refuses. RoundError when the cut is approved."""
         return self.rounds.ready(message)
 
     def wait(self, timeout: float | None = None, poll: float = 0.5) -> tuple[str, dict]:

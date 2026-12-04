@@ -29,6 +29,7 @@ const STR = {
     earlier: 'An earlier cut was approved; the files changed since.', agentSays: 'Agent',
     handedToast: 'Handed back', approvedToast: 'Approved', reopenedToast: 'Approval withdrawn',
     untrusted: 'This folder defines hooks or gates. They do not run until you trust it: {cmd}',
+    gateRefused: 'Not approved: the gate “{g}” refused.',
   },
   zh: {
     notes: '标注', cues: '台词', stats: '语速', search: '搜索台词和标注（/）',
@@ -58,6 +59,7 @@ const STR = {
     earlier: '之前通过的是更早的一版，文件之后变过。', agentSays: 'Agent',
     handedToast: '已交回', approvedToast: '已通过', reopenedToast: '已撤回',
     untrusted: '这个文件夹定义了 hooks 或 gates，确认信任之前不会运行：{cmd}',
+    gateRefused: '未通过：gate“{g}”拒绝了。',
   },
 };
 

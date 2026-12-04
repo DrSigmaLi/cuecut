@@ -25,6 +25,8 @@ Kinds and their data:
     round.ready      {"message": "..."}                           the agent returned the turn
     round.approved   {"signature": "...", "files": [{path, size, sha256}]}
     round.reopened   {"reason": "reviewer"}                       the reviewer withdrew an approval
+    gate.failed      {"gate": name, "before": "ready" | "approve", "exit": code or null, "output": "..."}
+                     a gate (hooks.py) refused the step; nothing else changed
 
 An approval that stops counting because a file changed writes no event: `cuecut notes <folder> round` shows it
 (`approved.current` is false). Follow the feed from a cursor (`cuecut notes <folder> tail --json --since <seq>`) to
@@ -48,6 +50,7 @@ KINDS = {
     "round.ready": ("message",),
     "round.approved": ("signature", "files"),
     "round.reopened": ("reason",),
+    "gate.failed": ("gate", "before", "exit", "output"),
 }
 FILE = "events.jsonl"
 
