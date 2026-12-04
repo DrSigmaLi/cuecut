@@ -104,12 +104,13 @@ class App:
 
     def watch_sources(self, stop: threading.Event) -> None:
         from . import remotion
-        last = remotion.source_stamp(self.cfg.remotion)
+        ignore = [self.cfg.choices]  # the offer is reloaded by the page; rebuilding would reset the player
+        last = remotion.source_stamp(self.cfg.remotion, ignore)
         while not stop.wait(1.0):
-            now = remotion.source_stamp(self.cfg.remotion)
+            now = remotion.source_stamp(self.cfg.remotion, ignore)
             if now != last:
                 time.sleep(0.3)  # let the editor finish writing
-                last = remotion.source_stamp(self.cfg.remotion)
+                last = remotion.source_stamp(self.cfg.remotion, ignore)
                 self.build_bundle()
 
     # ------------------------------------------------------------------ payloads

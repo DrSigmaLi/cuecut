@@ -203,5 +203,19 @@ class ChoiceDirsTest(ChoicesFolder):
         self.assertNotEqual(sig, hooks.signature(cfg))
 
 
+class BundleWatchTest(ChoicesFolder):
+    def test_a_rewritten_offer_does_not_rebuild_the_bundle(self):
+        import os
+        from cuecut import remotion
+        from cuecut.config import Remotion
+        (self.dir / "Entry.tsx").write_text("export {};", encoding="utf-8")
+        rem = Remotion(entry=self.dir / "Entry.tsx", props=None, node_modules=None)
+        offer = self.dir / "offer.json"
+        os.utime(self.dir / "Entry.tsx", ns=(10**18, 10**18))
+        os.utime(offer, ns=(2 * 10**18, 2 * 10**18))
+        self.assertEqual(remotion.source_stamp(rem), 2 * 10**18)  # without ignore the offer looks like source
+        self.assertEqual(remotion.source_stamp(rem, [self.f.config.choices]), 10**18)
+
+
 if __name__ == "__main__":
     unittest.main()

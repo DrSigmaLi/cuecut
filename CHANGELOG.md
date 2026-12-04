@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.6 (2026-12-05)
+
+- Fixed: in a Remotion folder whose choices offer sits beside the entry, a rewrite of the offer (or of any
+  other data file the agent keeps there) rebuilt the bundle and sent the player back to 0. The offer no longer
+  counts as source.
+
 ## 0.2.5 (2026-12-05)
 
 - Fixed: on Windows, two writers in one folder could fail with `PermissionError` on `.review/.notes.lock`
