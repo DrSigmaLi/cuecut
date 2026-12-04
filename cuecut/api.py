@@ -33,7 +33,7 @@ from .rounds import GateRefused, RoundError
 API_VERSION = 1
 
 __all__ = ["API_VERSION", "STATUSES", "ConfigError", "NoteError", "RoundError", "GateRefused", "Folder",
-           "open_folder", "lan_token"]
+           "open_folder", "lan_token", "submit"]
 
 
 class Folder:
@@ -128,6 +128,13 @@ def open_folder(path: str | Path, **overrides) -> Folder:
     """Load a review folder (its review.json, if any). `overrides` are the review.json keys the command line can
     set: media, cues, title, lang. ConfigError when there is nothing to review."""
     return Folder(_config.load(path, **overrides))
+
+
+def submit(path: str | Path, *, title: str | None = None, ready: bool = False, meta: dict | None = None) -> str:
+    """Add or refresh a folder on this user's hub; `meta` is free-form text shown there ("" removes a key).
+    Returns the entry's key (/hub/open/<key>)."""
+    from .hub import submit as _submit  # noqa: PLC0415
+    return _submit(path, title=title, ready=ready, meta=meta)
 
 
 def lan_token() -> str:

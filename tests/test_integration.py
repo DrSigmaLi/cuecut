@@ -133,7 +133,7 @@ class EventFeedTest(Folder):
 
 class ApiTest(Folder):
     CONTRACT = ["API_VERSION", "STATUSES", "ConfigError", "NoteError", "RoundError", "Folder", "open_folder",
-                "lan_token"]
+                "lan_token", "submit", "GateRefused"]
     FOLDER_METHODS = ["path", "title", "state_dir", "notes", "note", "add", "start", "reply", "set_status", "round",
                       "ready", "wait", "events", "last_seq", "serve"]
 
@@ -381,6 +381,73 @@ class GateTest(HookBase):
         from cuecut import api
         self.write_review(gates=[self.gate(["ready"], 1)])
         self.assertEqual(api.open_folder(self.dir).ready()["turn"], "reviewer")
+
+
+class HubTest(HookBase):
+    def listing(self):
+        from cuecut import hub
+        return {r["key"]: r for r in hub.Hub((8701, 8702), False, 0).listing()}
+
+    def test_meta_is_kept_merged_and_removed(self):
+        from cuecut import api
+        key = api.submit(self.dir, meta={"owner": "ana", "lang": "de"})
+        self.assertEqual(self.listing()[key]["meta"], {"owner": "ana", "lang": "de"})
+        code, _ = self.cli("submit", str(self.dir), "--meta", "lang=", "--meta", "step=2")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.listing()[key]["meta"], {"owner": "ana", "step": "2"})
+        err = io.StringIO()
+        from contextlib import redirect_stderr
+        with redirect_stderr(err):
+            self.assertEqual(self.cli("submit", str(self.dir), "--meta", "nokey")[0], 2)
+
+    def test_installed_columns_are_added_and_a_failing_one_shows_a_dash(self):
+        from cuecut import api, hub
+        key = api.submit(self.dir, meta={"owner": "ana"})
+
+        def owner(row):
+            return {"label": "Owner", "value": row["meta"]["owner"].upper()}
+
+        def broken(row):
+            raise RuntimeError("boom")
+
+        from contextlib import redirect_stderr
+        with mock.patch.object(hub, "_columns", [("owner", owner), ("broken", broken), ("none", lambda r: None)]), \
+                redirect_stderr(io.StringIO()):
+            cols = self.listing()[key]["columns"]
+        self.assertEqual(cols, [{"name": "owner", "label": "Owner", "value": "ANA"},
+                                {"name": "broken", "label": "broken", "value": "-"}])
+
+
+class ExampleTest(HookBase):
+    def test_the_example_agent_answers_a_round_and_stops_on_approval(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "agent_loop", Path(__file__).resolve().parents[1] / "examples" / "agent_loop.py")
+        agent = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(agent)
+        result = []
+        with redirect_stdout(io.StringIO()):
+            th = threading.Thread(target=lambda: result.append(agent.main(str(self.dir))))
+            th.start()
+            self.store.create(0.1, "too loud")
+            self.round.handback()
+            for _ in range(200):
+                if self.round.state()["turn"] == "reviewer" and self.round.state()["round"] == 2:
+                    break
+                th.join(0.05)
+            self.assertEqual(self.store.list()[0]["status"], "done")
+            self.round.approve()
+            th.join(10)
+        self.assertEqual(result, [0])
+
+    def test_the_example_hook_logs_an_event(self):
+        out = self.home / "events.txt"
+        script = Path(__file__).resolve().parents[1] / "examples" / "hook_log.py"
+        self.write_home(hooks=[{"on": ["*"], "run": [sys.executable, str(script), str(out)]}])
+        from cuecut import api
+        api.open_folder(self.dir).add(0.1, "x")
+        join_hooks()
+        self.assertIn("note.created  round 1", out.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

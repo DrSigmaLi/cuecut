@@ -13,7 +13,7 @@
   cuecut notes  <folder> ready  ["<message>"]             return the turn to the reviewer (exit 4: a gate refused)
   cuecut notes  <folder> round  [--json]                  whose move it is, and whether the cut is approved
   cuecut hub    [--port 8700] [--pool 8701-8799] [--lan] [--idle-exit 10800]
-  cuecut submit <folder> [--title T] [--ready]
+  cuecut submit <folder> [--title T] [--ready] [--meta key=value ...]
   cuecut trust  <folder> [--show | --revoke]              let the folder's own hooks and gates run (hooks.py)
 """
 from __future__ import annotations
@@ -204,7 +204,14 @@ def cmd_trust(a) -> int:
 
 def cmd_submit(a) -> int:
     from .hub import submit
-    key = submit(a.folder, title=a.title, ready=a.ready)
+    meta = {}
+    for kv in a.meta or []:
+        k, sep, v = kv.partition("=")
+        if not sep or not k:
+            print(f"cuecut: --meta takes key=value, not {kv!r}", file=sys.stderr)
+            return 2
+        meta[k] = v
+    key = submit(a.folder, title=a.title, ready=a.ready, meta=meta)
     print(f"submitted {key}  (open it from the hub: /hub/open/{key})")
     return 0
 
@@ -271,6 +278,8 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("folder")
     u.add_argument("--title")
     u.add_argument("--ready", action="store_true", help="mark it ready for review (otherwise: in progress)")
+    u.add_argument("--meta", action="append", metavar="KEY=VALUE",
+                   help="free-form text shown on the hub (repeatable; KEY= removes it)")
     u.set_defaults(func=cmd_submit)
 
     t = sub.add_parser("trust", help="let a folder's own hooks and gates (review.json) run")

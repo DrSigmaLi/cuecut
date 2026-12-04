@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (2026-12-04)
 
-Towards the integration API: CueCut defines the review round and the points where your own programs attach to it,
-and ships no client for any particular agent.
+The integration API, version 1: CueCut defines the review round and the points where your own programs attach to
+it, and ships no client for any particular agent. The contract is [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md);
+within version 1 things are only added.
 
 - **`events.jsonl`**, the event feed for programs: every change to a folder's notes or round is one JSON line with
   a schema version, a per-folder sequence number `seq`, the time with its UTC offset, the kind (`note.created`,
@@ -27,6 +28,11 @@ and ships no client for any particular agent.
   passes. A refusal leaves the round as it was, writes a `gate.failed` event, makes `cuecut notes <folder> ready`
   exit 4 with the gate's output, and shows the output under the round on the page. `cuecut.api` raises
   `GateRefused`.
+- **Hub metadata and columns**: `cuecut submit <folder> --meta key=value` (and `api.submit(..., meta=...)`) keeps
+  free-form text on an entry, shown on the hub and returned by `/hub/api/list`. An installed package adds a column
+  to every row through the entry point group `cuecut.hub_columns`; a column that fails shows `-`.
+- **`docs/INTEGRATIONS.md`**, the contract, and two examples: `examples/agent_loop.py`, a stand-in agent, and
+  `examples/hook_log.py`, a hook.
 
 ## 0.0.3 (2026-12-04)
 

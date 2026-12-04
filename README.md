@@ -21,6 +21,9 @@ new render, the reply and the status by itself, without a reload.
   the subtitle line under the playhead. Statuses: `open → doing → done → checked`.
 - **Made for agents.** `notes.json` is the state, `events.log` is a feed to tail, and `cuecut notes` lists,
   starts, answers and closes notes with file locking, so the page and an agent can write at the same time.
+- **Bring your own agent.** CueCut ships no agent client. A JSON event feed, hooks that run your command on an
+  event, gates that can refuse a step, a small Python API and hub columns are the points where your agent
+  attaches ([docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)).
 - **Rounds instead of chat messages.** The reviewer presses *Hand back* when the marking is done and *Approve this
   cut* when nothing is left. `cuecut notes <folder> wait` on the agent's side returns at that moment, so nobody has
   to tell the agent that the notes are in, and the page and the hub always show whose move it is.
@@ -181,8 +184,9 @@ A note in `.review/notes.json`:
 | `cuecut notes <folder> status <id> <status>` | set any status |
 | `cuecut notes <folder> add <seconds> "<text>"` | a note from the agent's side (a question, a known issue) |
 | `cuecut notes <folder> tail [-f]` | print the event log, and keep following it with `-f` |
+| `cuecut notes <folder> tail --json [--since SEQ] [-f]` | the same changes as JSON lines (`events.jsonl`), after a sequence number |
 | `cuecut notes <folder> wait [--timeout S]` | block until the reviewer hands the round back or approves the cut, then print the open notes |
-| `cuecut notes <folder> ready ["<message>"]` | return the turn to the reviewer, with one line on what changed |
+| `cuecut notes <folder> ready ["<message>"]` | return the turn to the reviewer, with one line on what changed (exit 4 when a gate refuses) |
 | `cuecut notes <folder> round [--json]` | whose move it is, and whether the cut is approved |
 
 The HTTP API is the same store: `GET/POST /api/notes`, `PATCH/DELETE /api/notes/<id>`, `GET/POST /api/round`.
@@ -229,7 +233,26 @@ The hub lists each submitted folder, marked *ready* or *in progress*, with its n
 Folders that wait for the reviewer come first under **Needs you**, then the ones with the agent. **Open** starts
 `cuecut serve` on a free port from `--pool` (default 8701–8799) if none is running, and redirects to it. Page
 servers started by the hub exit after `--idle-exit` seconds without a request (default 3 h) and start again on the
-next visit. The register is `~/.cuecut/hub.json` (`CUECUT_HOME` overrides the folder).
+next visit. The register is `~/.cuecut/hub.json` (`CUECUT_HOME` overrides the folder). `--meta key=value`
+keeps free-form text on an entry, shown on the hub.
+
+## Integrating your own agent
+
+CueCut defines the round and leaves the agent to you. The contract is
+[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) (integration API version 1); in short:
+
+- **Event feed.** Every change is one JSON line in `.review/events.jsonl`, with a per-folder `seq`. Read it from
+  a cursor with `cuecut notes <folder> tail --json --since <seq>`.
+- **Hooks.** `{"on": ["round.handback"], "run": ["my-agent-wake", "{folder}"]}` runs your command with the
+  event on stdin. A wake-up, not a delivery guarantee: the feed is the record.
+- **Gates.** `{"name": "loudness", "before": ["approve"], "run": [...]}` refuses the step unless it exits 0.
+- **Where.** `~/.cuecut/config.json` for every folder. A folder's own `review.json` too, but its hooks and gates
+  run only after `cuecut trust <folder>`.
+- **Python.** `from cuecut import api`: `open_folder`, then `notes`, `start`, `reply`, `ready`, `wait`, `events`.
+- **Hub.** `--meta`, and columns from an installed package (`cuecut.hub_columns`).
+
+[`examples/agent_loop.py`](examples/agent_loop.py) is a stand-in agent in 30 lines;
+[`examples/hook_log.py`](examples/hook_log.py) a hook.
 
 ## Keys
 

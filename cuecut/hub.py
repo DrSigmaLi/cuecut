@@ -10,6 +10,16 @@ on the entry's port, waits for it, and redirects there. A page server ends itsel
 again on the next visit. The hub's liveness probe sends X-CueCut-Probe so it does not keep a page alive.
 
 Routes: /  the hub page;  /hub/api/list;  /hub/open/<key>;  POST /hub/api/remove {key}.
+
+For integrations (API version 1):
+    meta     `cuecut submit <folder> --meta owner=ana --meta lang=de` (or api.submit(..., meta={...})) keeps
+             free-form text on the entry; `--meta key=` removes a key. The hub shows it and /hub/api/list
+             returns it as `meta`.
+    columns  an installed package can add a column to every row through the entry point group
+             `cuecut.hub_columns`: a callable column(row: dict) -> {"label": str, "value": str} | None, given
+             the row /hub/api/list returns (key, title, folder, ready, submitted, meta, counts, round, ...).
+             Its result is in the row's `columns` as {"name", "label", "value"}; a column that raises shows
+             "-" and the error goes to stderr. It never breaks the list.
 """
 from __future__ import annotations
 
@@ -56,7 +66,8 @@ def key_for(folder: Path) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "-", folder.name).strip("-") or "page"
 
 
-def submit(folder: str | Path, title: str | None = None, ready: bool = False, key: str | None = None) -> str:
+def submit(folder: str | Path, title: str | None = None, ready: bool = False, key: str | None = None,
+           meta: dict | None = None) -> str:
     cfg = config_mod.load(folder)  # refuses a folder with nothing to play
     with _lock:
         doc = load_register()
@@ -68,9 +79,44 @@ def submit(folder: str | Path, title: str | None = None, ready: bool = False, ke
         entry = pages.get(k, {})
         entry.update({"folder": str(cfg.folder), "title": title or entry.get("title") or cfg.title, "ready": ready,
                       "submitted": datetime.now().strftime("%Y-%m-%dT%H:%M:%S")})
+        if meta:
+            kept = {**entry.get("meta", {}), **{str(k): str(v) for k, v in meta.items()}}
+            entry["meta"] = {k: v for k, v in kept.items() if v != ""}
         pages[k] = entry
         save_register(doc)
     return k
+
+
+_columns: list | None = None
+
+
+def column_fns() -> list:
+    """(name, callable) for every installed `cuecut.hub_columns` entry point, loaded once."""
+    global _columns
+    if _columns is None:
+        from importlib.metadata import entry_points  # noqa: PLC0415
+        found = []
+        for ep in entry_points(group="cuecut.hub_columns"):
+            try:
+                found.append((ep.name, ep.load()))
+            except Exception as e:  # noqa: BLE001
+                print(f"cuecut hub: column {ep.name} not loaded: {e}", file=sys.stderr, flush=True)
+        _columns = found
+    return _columns
+
+
+def columns(row: dict) -> list[dict]:
+    out = []
+    for name, fn in column_fns():
+        try:
+            c = fn(dict(row))
+            if c is None:
+                continue
+            out.append({"name": name, "label": str(c.get("label", name)), "value": str(c.get("value", ""))})
+        except Exception as e:  # noqa: BLE001 - a column never breaks the list
+            print(f"cuecut hub: column {name} failed on {row.get('key')}: {e}", file=sys.stderr, flush=True)
+            out.append({"name": name, "label": name, "value": "-"})
+    return out
 
 
 def remove(key: str) -> bool:
@@ -118,7 +164,8 @@ class Hub:
         for k, v in load_register().get("pages", {}).items():
             folder = Path(v["folder"])
             row = {"key": k, "title": v.get("title") or folder.name, "folder": folder.name, "ready": v.get("ready"),
-                   "submitted": v.get("submitted"), "running": alive(v.get("port")), "missing": not folder.is_dir()}
+                   "submitted": v.get("submitted"), "running": alive(v.get("port")), "missing": not folder.is_dir(),
+                   "meta": v.get("meta") or {}}
             if folder.is_dir():
                 try:
                     cfg = config_mod.load(folder)
@@ -135,6 +182,7 @@ class Hub:
                                                                        or r["to_check"])
                 except (config_mod.ConfigError, ValueError, OSError) as e:
                     row["problem"] = str(e)
+            row["columns"] = columns(row)
             out.append(row)
         out.sort(key=lambda r: r.get("submitted") or "", reverse=True)
         return out

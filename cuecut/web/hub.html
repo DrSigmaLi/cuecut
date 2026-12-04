@@ -21,6 +21,7 @@
   .acts { display: flex; gap: 6px; }
   a.primary { background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 4px 12px; text-decoration: none; font-weight: 600; }
   .counts span { margin-right: 8px; }
+  .kv { color: var(--text); }
 </style>
 </head>
 <body>
@@ -71,6 +72,8 @@ function rowOf(p) {
   meta.append(el('span', `badge ${p.ready ? 'b-ready' : 'b-wip'}`, p.ready ? t('ready') : t('wip')));
   if (p.running) meta.append(el('span', 'badge b-run', t('running')));
   meta.append(el('span', null, p.folder), el('span', null, p.media || ''), el('span', null, (p.submitted || '').replace('T', ' ')));
+  for (const [k, v] of Object.entries(p.meta || {})) meta.append(el('span', 'kv', `${k}: ${v}`));
+  for (const c of p.columns || []) meta.append(el('span', 'kv', `${c.label}: ${c.value}`));
   if (p.missing) meta.append(el('span', null, t('missing')));
   if (p.problem) meta.append(el('span', null, p.problem));
   if (p.counts) {

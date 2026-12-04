@@ -109,6 +109,17 @@ export const durationInFrames = (props: Props) => 30 * props.seconds;   // 或�
 
 交回和通过只在页面和 HTTP API 里有，命令行里没有。页面发这两个请求时带 `X-CueCut-Reviewer` 这个 header，没有它服务器会拒绝：这是防 agent 误发请求的绊线，不是锁。
 
+## 接入你自己的 agent
+
+CueCut 只定义审片轮次，不内置任何 agent 客户端；接入点见 [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)（英文，integration API 第 1 版）：
+
+- **事件流**：每次改动是 `.review/events.jsonl` 里的一行 JSON，带每个文件夹递增的 `seq`；用 `cuecut notes <folder> tail --json --since <seq>` 从游标处读。
+- **hooks**：事件发生时运行你的命令，事件从 stdin 传入。它只负责叫醒，记录以事件流为准。
+- **gates**：`ready` 或通过之前运行的命令，不以 0 退出就拒绝这一步。
+- **放在哪里**：`~/.cuecut/config.json` 对所有文件夹生效；文件夹自己的 `review.json` 也可以写，但要先运行 `cuecut trust <folder>` 才会执行。
+- **Python**：`from cuecut import api`。
+- **Hub**：`--meta` 和已安装包提供的列（`cuecut.hub_columns`）。
+
 ## Hub
 
 ```bash
