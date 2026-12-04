@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.8 (2026-12-05)
+
+- **A shorter strip under the picture.** Note markers sit on the timeline's time axis instead of a lane of their
+  own, so the timeline is 19 px shorter; the transport row and the note bar are tighter too (the note box keeps
+  its height). Hovering a marker still shows its note.
+
 ## 0.2.7 (2026-12-05)
 
 - **The note bar is always shown.** It no longer appears and disappears under the timeline: idle, it is dimmed
