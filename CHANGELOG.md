@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3 (2026-12-05)
+
+- **Charts in the detail panel.** A `chart` section draws series over time (one line each, a point's value on hover,
+  dashed marks for events, series on one axis or each on its own scale) with an optional table of every point; for
+  example a project's figures at every collection, per destination. See docs/HUB.md, "Detail panel".
+
 ## 0.2.2 (2026-12-05)
 
 - **Narrower Progress columns.** The date cell is two lines (its label above the date), and a destination cell can

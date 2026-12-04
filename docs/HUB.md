@@ -98,6 +98,7 @@ collapses the rest. `item` makes the label open the detail panel; `open` is a li
 | `steps` | `items: [{who, tone, text, ref}]` | one line per step, `who` as a badge |
 | `cards` | `cards: [{title, pill: {text, tone}, lines: [{text, tone}], images: [url], details: [{title, lines}]}]` | a box per card |
 | `stages` | `stages: [{key, label, state, state_label, detail, note}]`, `edit` = `{action, options: [[value, label]]}` | a box per stage, with **Mark**: a state and a note posted as `{action, item, target: key, value: {state, note}}` |
+| `chart` | `series: [{label, points: [[time, value]], scale, color}]`, `marks: [{at, label}]`, `unit`, `note`, `table`, `empty` | a line chart over time (ISO time or date), a point's value on hover, dashed marks; series share one axis unless `scale: "own"`; `table: true` adds every point as a table |
 | `docs` | `docs: [{name, kind, mtime, heading}]` | a list; a click reads `/hub/api/doc?id=&name=` into a reader (a small Markdown subset) |
 
 ## Pages

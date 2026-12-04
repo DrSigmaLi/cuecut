@@ -137,6 +137,17 @@
   .drawer .hdoc .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .drawer .hdoc .h { grid-column: 2/-1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .drawer img { border-radius: 4px; border: 1px solid var(--line); max-width: 140px; margin: 4px 6px 0 0; }
+  /* charts: a series over time, with marks; hover a point for its value */
+  .chart { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 6px 8px; margin: 6px 0; }
+  .chart svg { width: 100%; height: 190px; display: block; }
+  .chart .ax { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart .mark { stroke: var(--muted); stroke-dasharray: 3 3; }
+  .chart .leg { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .chart .leg i { display: inline-block; width: 10px; height: 3px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
+  .chart table { border-collapse: collapse; margin-top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chart th, .chart td { border: 1px solid var(--line); padding: 2px 7px; text-align: right; }
+  .chart th:first-child, .chart td:first-child { text-align: left; }
   .hwho { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; margin-right: 6px; border: 1px solid var(--line); }
   .hwho.wait { background: var(--open); color: #000; border-color: var(--open); } .hwho.wip { color: var(--doing); }
   /* settings: tabs, features, language; kept in this browser */
@@ -188,7 +199,7 @@ const L = {
        f_refresh: ['Refresh automatically', 'every 5–20 s'], f_newtab: ['Open links in a new tab', ''],
        f_details: ['Click a project to open its details', ''], f_edit: ['Allow changes', 'save, mark, queue and page controls; off = read only'],
        f_badge: ['Count on the Tasks tab', ''], f_figures: ['Figures in Progress', 'views and other numbers; off = status only'],
-       f_legend: ['Colour legend', '']},
+       f_legend: ['Colour legend', ''], dataTable: 'Data'},
   zh: {tasks: '任务', progress: '进度', pages: '审阅页', resources: '硬件资源', search: '筛选', todo: '待办',
        doing: '进行中', done: '已完成', all: '全部', lists: '列表', open: '打开', stop: '停止', save: '保存', clear: '清除',
        mark: '标记', back: '← 返回', close: '关闭（Esc）', loading: '读取中…', none: '这里没有内容。', nomatch: '没有匹配的内容。',
@@ -203,7 +214,7 @@ const L = {
        f_refresh: ['自动刷新', '每 5–20 秒重新读取'], f_newtab: ['链接在新标签页打开', ''],
        f_details: ['点项目打开详情栏', ''], f_edit: ['允许修改', '保存、标记、队列和页面控制；关掉就是只读'],
        f_badge: ['任务标签上显示待办数', ''], f_figures: ['进度表显示数字', '播放量等；关掉只显示状态'],
-       f_legend: ['显示颜色图例', '']},
+       f_legend: ['显示颜色图例', ''], dataTable: '数据明细'},
 };
 /* a server may rename any interface word through manifest.labels ({key: text or {en, zh}}) */
 const t = (k, v = {}) => {
@@ -417,11 +428,48 @@ function drawItem() {
       <div class="hd"><b>${i + 1}. ${esc(g.label)}</b><span class="hp${tone({done: 'done', wait: 'wait', wip: 'wip', bad: 'bad'}[g.state])}">${esc(g.state_label || g.state)}</span>${s.edit && FEAT.edit ? `<button data-toggle>${t('mark')}</button>` : ''}</div>
       <div class="det">${esc(g.detail || '—')}</div>${g.note ? `<div class="ovn">${esc(g.note)}</div>` : ''}
       ${s.edit ? `<div class="ed"><select class="f">${[['', t('auto')], ...(s.edit.options || [])].map(([v, l]) => `<option value="${esc(v)}" ${g.marked && String(v) === String(g.state) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><input class="f" type="text" placeholder="${t('noteph')}" value="${esc(g.marked_note || '')}"><button class="primary" data-stagesave>${t('save')}</button></div>` : ''}<div class="msg"></div></div>`).join('');
+    if (s.type === 'chart') return h + chartHtml(s);
     if (s.type === 'docs') return h + (s.docs || []).map((x) => `<div class="hdoc" data-doc="${esc(x.name)}"><span class="k">${esc(x.kind || '')}</span><span class="n" title="${esc(x.name)}">${esc(x.name)}</span><span class="t">${esc(ago(x.mtime))}</span>${x.heading ? `<span class="h">${esc(x.heading)}</span>` : ''}</div>`).join('');
     return '';
   };
   d.innerHTML = `<div class="dhead"><div style="flex:1;min-width:0"><h2>${esc(I.title)}</h2><div class="sub">${esc(I.sub || '')}</div></div><button data-close title="${t('close')}">✕</button></div>
     <div class="dbody">${D.saved && D.progress && (D.progress.generated || 0) * 1000 < D.saved ? `<div class="hn t-wait" style="margin-top:8px">${t('saved')}</div>` : ''}${I.notice ? `<div class="hn t-wait" style="margin-top:8px">${esc(I.notice)}</div>` : ''}${(I.sections || []).map(sec).join('')}</div>`;
+}
+/* a "chart" section: series [{label, points: [[time, value]], scale: "own"?}], marks [{at, label}], unit, note,
+   table (true: a table of every point under the chart). Times are ISO strings or YYYY-MM-DD. Series share one axis
+   unless a series says scale "own" (then it is drawn against its own maximum, written in its legend). */
+const PALETTE = ['#5aa9ff', '#5fae74', '#edc56d', '#c792ea', '#e06c6c', '#8b939c'];
+function chartHtml(s) {
+  const series = (s.series || []).map((x, i) => ({...x, color: x.color || PALETTE[i % PALETTE.length],
+    pts: (x.points || []).map(([a, v]) => [Date.parse(a), Number(v), a]).filter(([a, v]) => isFinite(a) && isFinite(v)).sort((p, q) => p[0] - q[0])}))
+    .filter((x) => x.pts.length);
+  if (!series.length) return `<div class="det">${esc(s.empty || t('none'))}</div>`;
+  const W = 600, H = 190, L = 44, R = 8, T = 8, B = 22;
+  const all = series.flatMap((x) => x.pts.map((p) => p[0])), marks = (s.marks || []).map((m) => [Date.parse(m.at), m.label]).filter(([a]) => isFinite(a));
+  let x0 = Math.min(...all, ...marks.map((m) => m[0])), x1 = Math.max(...all, ...marks.map((m) => m[0]));
+  if (x1 === x0) { x0 -= 43200000; x1 += 43200000; }
+  const shared = Math.max(1, ...series.filter((x) => x.scale !== 'own').flatMap((x) => x.pts.map((p) => p[1])));
+  const X = (a) => L + (a - x0) / (x1 - x0) * (W - L - R), Y = (v, top) => H - B - (v / top) * (H - T - B);
+  const fmtN = (v) => v >= 10000 ? (v / 1000).toFixed(0) + 'k' : v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v * 10) / 10);
+  const day = (a) => { const d = new Date(a); return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`; };
+  let svg = '';
+  const anyShared = series.some((x) => x.scale !== 'own');  /* all own-scaled: the axis is a share of each line's maximum */
+  for (let k = 0; k <= 4; k++) { const v = shared * k / 4, y = Y(v, shared); svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text class="ax" x="${L - 4}" y="${y + 3}" text-anchor="end">${anyShared ? fmtN(v) : k * 25 + '%'}</text>`; }
+  for (const k of [0, 0.5, 1]) { const a = x0 + (x1 - x0) * k; svg += `<text class="ax" x="${X(a)}" y="${H - 6}" text-anchor="${k === 0 ? 'start' : k === 1 ? 'end' : 'middle'}">${day(a)}</text>`; }
+  for (const [a, label] of marks) svg += `<line class="mark" x1="${X(a)}" x2="${X(a)}" y1="${T}" y2="${H - B}"><title>${esc(label)} · ${day(a)}</title></line>`;
+  for (const x of series) {
+    const top = x.scale === 'own' ? Math.max(1, ...x.pts.map((p) => p[1])) : shared;
+    svg += `<polyline fill="none" stroke="${x.color}" stroke-width="1.8" points="${x.pts.map(([a, v]) => `${X(a).toFixed(1)},${Y(v, top).toFixed(1)}`).join(' ')}"/>`;
+    svg += x.pts.map(([a, v, raw]) => `<circle cx="${X(a).toFixed(1)}" cy="${Y(v, top).toFixed(1)}" r="2.6" fill="${x.color}"><title>${esc(x.label)} · ${esc(String(raw).replace('T', ' ').slice(0, 16))} · ${v.toLocaleString()}${s.unit ? ' ' + esc(s.unit) : ''}</title></circle>`).join('');
+  }
+  const legend = series.map((x) => `<span><i style="background:${x.color}"></i>${esc(x.label)}${x.scale === 'own' ? ` (max ${fmtN(Math.max(...x.pts.map((p) => p[1])))})` : ''}</span>`).join('');
+  let table = '';
+  if (s.table) {
+    const times = [...new Set(series.flatMap((x) => x.pts.map((p) => String(p[2]).replace('T', ' ').slice(0, 16))))].sort().reverse();
+    const at = (x, tm) => { const p = x.pts.find((q) => String(q[2]).replace('T', ' ').slice(0, 16) === tm); return p ? p[1].toLocaleString() : ''; };
+    table = `<details><summary>${t('dataTable')} (${times.length})</summary><table><tr><th></th>${series.map((x) => `<th>${esc(x.label)}</th>`).join('')}</tr>${times.map((tm) => `<tr><td>${esc(tm)}</td>${series.map((x) => `<td>${at(x, tm)}</td>`).join('')}</tr>`).join('')}</table></details>`;
+  }
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}">${svg}</svg><div class="leg">${legend}</div>${s.note ? `<div class="det">${esc(s.note)}</div>` : ''}${table}</div>`;
 }
 function ago(ts) { if (!ts) return ''; const s = Date.now() / 1000 - ts; if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min'; if (s < 86400) return Math.round(s / 3600) + ' h'; if (s < 604800) return Math.round(s / 86400) + ' d'; const d = new Date(ts * 1000); return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`; }
 async function doAction(body, msgEl, btn) {
