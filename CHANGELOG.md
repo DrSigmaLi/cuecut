@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1 (2026-12-04)
+
+- **Hub settings** (⚙ in the bar), kept per browser: the language (the server's default, 中文 or English), which
+  tabs show, and seven features: automatic refresh, links in a new tab, the detail panel, changes (off = read
+  only), the to-do count, figures in Progress, the colour legend. **Reset to defaults** clears them. A server can
+  set the defaults with `manifest.defaults`. See [docs/HUB.md](docs/HUB.md), "Settings".
+- **Following the server's language now lasts.** The page used to store the server's default on the first visit,
+  so a later change of the default never reached that browser; it now stores a language only when the viewer picks
+  one.
+
 ## 0.2.0 (2026-12-04)
 
 The hub becomes a production desk you can point at your own work, through a small JSON protocol

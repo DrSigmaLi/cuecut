@@ -23,7 +23,7 @@ Every field below is optional unless marked; the page draws what it gets. Within
 
 | Method | Path | Answer |
 |---|---|---|
-| GET | `/hub/api/manifest` | `{protocol: 1, title, lang, tabs: [..], extra_tabs: [{key, label, url}], labels: {key: text}}` |
+| GET | `/hub/api/manifest` | `{protocol: 1, title, lang, tabs: [..], extra_tabs: [{key, label, url}], labels: {key: text}, defaults}` |
 | GET | `/hub/api/tasks` | `{generated, computing, note, groups: {key: label}, urgent: [group], buckets: {todo, doing, done}}` |
 | GET | `/hub/api/progress` | `{generated, computing, columns, routes, filters, rows, lists, errors}` |
 | GET | `/hub/api/item?id=` | `{ok, title, sub, notice, sections}` or `{ok: false, message}` |
@@ -38,6 +38,25 @@ Every field below is optional unless marked; the page draws what it gets. Within
 the keys are those of the `L` table in `cuecut/web/hub.html` (`tasks`, `progress`, `pages`, `resources`, `number`,
 `title`, `when`, `lists`, `legend`, ...). `generated` is a Unix time; `computing` true means a newer answer is being prepared. A server that has no answer for
 a route returns `{}` or 404; the page then hides the tab.
+
+## Settings
+
+The ⚙ button opens the viewer's settings, kept in that browser only: the language (the server's `lang`, 中文 or
+English), which tabs show (at least one stays), and these features, all on by default:
+
+| key | on | off |
+|---|---|---|
+| `refresh` | the page re-reads every 5–20 s | it reads once; reload to refresh |
+| `newtab` | links open in a new tab | in the same tab |
+| `details` | clicking a project opens the detail panel | names are plain text |
+| `edit` | Save, Mark, actions, queue controls and Stop are shown | read only: values instead of controls |
+| `badge` | the Tasks tab shows the count of urgent to-dos | no count |
+| `figures` | a destination's `value` is drawn as a figure | as a "published" chip |
+| `legend` | the colour legend above Progress | hidden |
+
+`manifest.defaults` = `{hidden_tabs: [key or "x:" + extra key], features: {key: bool}}` sets what a viewer who has
+changed nothing gets. Settings are a convenience, not access control: a read-only page still talks to a server that
+accepts actions, so a server that must refuse changes refuses them itself.
 
 ## Shared shapes
 
