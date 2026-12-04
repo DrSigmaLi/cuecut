@@ -81,12 +81,13 @@ def source_stamp(rem: Remotion, ignore=()) -> int:
     `ignore` (the choices offer) are data the page reloads by itself, never source."""
     newest = 0
     props = str(rem.props) if rem.props else None  # props reload in place; they never need a rebuild
-    skip = {os.path.normcase(os.path.abspath(p)) for p in ignore if p}
-    for root, dirs, files in os.walk(rem.entry.parent):
+    # real paths on both sides: on Windows a temp folder can be named by its 8.3 short name on one side only
+    skip = {os.path.normcase(os.path.realpath(p)) for p in ignore if p}
+    for root, dirs, files in os.walk(os.path.realpath(rem.entry.parent)):
         dirs[:] = [d for d in dirs if d not in ("node_modules", ".git", ".review") and not d.startswith(".")]
         for f in files:
             full = os.path.join(root, f)
-            if skip and os.path.normcase(os.path.abspath(full)) in skip:
+            if skip and os.path.normcase(full) in skip:
                 continue
             if f.endswith((".ts", ".tsx", ".js", ".jsx", ".css")) or (f.endswith(".json") and full != props
                                                                      and f not in ("review.json", "package.json")):
