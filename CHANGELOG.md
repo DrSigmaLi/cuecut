@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.0.3 (2026-12-04)
+
+Review folders inside a larger project, and scripts with no recording yet.
 
 - **`root` in `review.json`**: a review folder can live inside a larger project and review that project's files.
   Paths are then relative to `root` (the review folder or one of its parents), `/files/` serves `root`, and a
