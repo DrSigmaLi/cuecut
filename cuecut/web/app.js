@@ -288,9 +288,10 @@ function cueIndexBefore(s) {
 }
 
 // ------------------------------------------------------------------------------------------------ notes ui
-// The note bar sits under the timeline. It opens on N, on Edit, and (unless "Note on seek" is off) when a click or
-// drag on the timeline ends: playback pauses there and the cursor is in the bar, so Enter adds the note at that time.
-// While the bar is empty, Space and Left/Right still play and step (see keys()).
+// The note bar sits under the timeline and is always shown. Idle, it is dimmed and names the playhead's time; it
+// becomes active on N, on Edit, on a click into its field, and (unless "Note on seek" is off) when a click or drag on
+// the timeline ends: playback pauses there and the cursor is in the bar, so Enter adds the note at that time.
+// While the bar is empty, Space and Left/Right still play and step (see keys()). Saving or cancelling makes it idle.
 // Moving the playhead again while a new note is open moves the note's time and keeps what was typed.
 function openComposer(note = null, at = null) {
   const p = S.player;
@@ -302,7 +303,7 @@ function openComposer(note = null, at = null) {
   const cue = note ? S.cues.find((c) => c.id === note.cue) : cueAt(t0);
   const retarget = !note && S.composing && !S.composing.id;  // a new note already open: keep its text
   S.composing = {t: t0, t2: t1, cue: cue?.id || null, id: note?.id || null};
-  $('composer').hidden = false;
+  $('composer').classList.remove('idle');
   $('composer-at').textContent = t1 != null ? `${t('newRange')} ${fmt(t0)} – ${fmt(t1)}` : `${t('newNote')} ${fmt(t0)}`;
   const sg = $('note-suggest');
   if (!retarget) {
@@ -329,8 +330,19 @@ function growNote() {
 }
 function closeComposer() {
   S.composing = null;
-  $('composer').hidden = true;
+  $('composer').classList.add('idle');
+  $('note-text').value = '';
+  $('note-suggest').value = '';
+  $('note-suggest').hidden = true;
+  growNote();
   document.activeElement?.blur();
+}
+// the idle bar names the playhead's time, and its field invites a note there
+function idleComposer(now) {
+  if (S.composing) return;
+  const at = `${t('newNote')} ${fmt(now)}`;
+  if ($('composer-at').textContent !== at) $('composer-at').textContent = at;
+  if ($('note-text').placeholder !== t('placeholder')) $('note-text').placeholder = t('placeholder');
 }
 async function saveComposer() {
   const c = S.composing;
@@ -856,6 +868,7 @@ function tick() {
     $('now').textContent = fmt(now);
     $('dur').textContent = fmt(d);
     $('playbtn').textContent = p.playing() ? '❚❚' : '▶';
+    idleComposer(now);
     // loop the selection or the current line
     if (S.loop && p.playing()) {
       const span = S.sel || (() => { const c = cueAt(now - 0.05) || S.cues[cueIndexBefore(now)]; return c && [c.start, c.end]; })();
@@ -980,6 +993,7 @@ async function main() {
     try { localStorage.setItem('cuecut-autonote', S.autoNote ? '1' : '0'); } catch { /* storage blocked */ }
   };
   $('note-text').addEventListener('input', growNote);
+  $('note-text').addEventListener('focus', () => { if (!S.composing) openComposer(); });
   $('langbtn').onclick = () => { toggleLang(); applyText(); };
   $('helpbtn').onclick = () => $('help').showModal();
   $('composer').onsubmit = (e) => { e.preventDefault(); saveComposer(); };

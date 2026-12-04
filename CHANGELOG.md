@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.7 (2026-12-05)
+
+- **The note bar is always shown.** It no longer appears and disappears under the timeline: idle, it is dimmed
+  and shows the playhead's time, and a click into it starts a note there (as N does). Saving or cancelling
+  clears it and makes it idle again.
+
 ## 0.2.6 (2026-12-05)
 
 - Fixed: in a Remotion folder whose choices offer sits beside the entry, a rewrite of the offer (or of any

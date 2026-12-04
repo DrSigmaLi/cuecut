@@ -68,6 +68,9 @@ button.toggle.on { background: var(--accent); color: var(--accent-ink); border-c
 /* the note bar: one row under the timeline; a click or drag on the timeline opens it at the playhead */
 .composer { flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 6px 10px; background: var(--panel2); border: 1px solid var(--accent); border-radius: 8px; }
 .composer[hidden] { display: none; }
+.composer.idle { border-color: var(--line); }
+.composer.idle .composer-at { color: var(--muted); }
+.composer.idle .composer-actions { opacity: .45; pointer-events: none; }
 .composer-at { flex: none; padding-top: 6px; font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .composer-fields { flex: 1; min-width: 0; display: flex; gap: 6px; }
 .composer-fields textarea { flex: 2 1 0; min-width: 0; }

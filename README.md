@@ -295,20 +295,21 @@ CueCut defines the round and leaves the agent to you. The contract is
 | Key | Action |
 |---|---|
 | Space | play / pause |
-| click or drag on the timeline | move the playhead and open the note bar there (button **Note on seek**, on by default); Enter adds the note at that time |
+| click or drag on the timeline | move the playhead and put the cursor in the note bar there (button **Note on seek**, on by default); Enter adds the note at that time |
 | N | note at the playhead, or on the selected range |
 | Enter | add the note (Shift+Enter: new line) |
 | ← → | 1 s back / forward (Shift: 5 s) |
 | [ ] | previous / next line |
 | L | loop the current line or the selection |
 | / | search lines and notes |
-| Esc | close the note bar, clear the selection |
+| Esc | cancel the note being written, clear the selection |
 | on the timeline | Shift+drag selects a range (the note bar opens on it); wheel zooms, Shift+wheel pans, double-click resets |
 
-The note bar sits under the timeline. Playback pauses while it is open and the cursor is in it, so typing writes the
-note at once; while the bar is still empty, Space and ← → keep playing and stepping (the note's time follows), and
+The note bar sits under the timeline and is always there. While nothing is being written it is dimmed and shows the
+playhead's time; a click into it starts a note at that time, as N does. Playback pauses while a note is being written
+and the cursor is in the bar, so typing writes the note at once; while the bar is still empty, Space and ← → keep playing and stepping (the note's time follows), and
 once something is typed they edit the text. Moving the playhead again before Enter moves the note's time and keeps
-the text; playing again closes a bar left empty. Hovering over the timeline shows the time, the line, and that
+the text; playing again drops a note left empty. Hovering over the timeline shows the time, the line, and that
 line's speech rate against the cut's median.
 
 ## Other devices
