@@ -24,6 +24,7 @@ from typing import Iterator
 
 from . import config as _config
 from . import events as _events
+from . import hooks as _hooks
 from . import rounds as _rounds
 from .config import ConfigError
 from .notes import STATUSES, NoteError, NoteStore
@@ -44,6 +45,7 @@ class Folder:
         self.config = cfg
         self.store = NoteStore(cfg.state_dir, cfg.title, cfg.folder)
         self.rounds = _rounds.for_config(cfg, self.store)
+        _hooks.attach(self)
 
     # ------------------------------------------------------------------ what it is
     @property

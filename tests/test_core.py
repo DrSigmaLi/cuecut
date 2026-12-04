@@ -12,7 +12,10 @@ import wave
 from pathlib import Path
 from unittest import mock
 
-from cuecut import config, media, rounds
+# the tests never read or write the user's own CueCut home (its config.json may hold hooks)
+os.environ["CUECUT_HOME"] = tempfile.mkdtemp(prefix="cuecut-test-home-")
+
+from cuecut import config, media, rounds  # noqa: E402
 from cuecut.notes import NoteError, NoteStore
 from cuecut.rounds import RoundError
 from cuecut.server import make_server

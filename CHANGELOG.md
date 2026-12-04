@@ -16,6 +16,12 @@ and ships no client for any particular agent.
   `note`, `add`, `start`, `reply`, `set_status`, `round`, `ready`, `wait`, `events`, `last_seq` and `serve`, plus
   `API_VERSION` and `lan_token()`. Those names are the contract; every other module is internal. The command line,
   the page server and the hub now go through it.
+- **Hooks**: CueCut runs your command when something happens on a folder, with the event on its stdin. Hooks for
+  every folder go in `~/.cuecut/config.json` (or `CUECUT_HOME`); hooks for one folder go in its `review.json` and
+  run only after **`cuecut trust <folder>`**, which records a hash of them (`--show` lists what applies,
+  `--revoke` withdraws it). A hook runs after the change is saved, on its own thread, never delays or undoes the
+  change and is not retried; its result goes to `.review/hooks.log`. The page says when a folder's own hooks are
+  not trusted. `cuecut/hooks.py` describes the format.
 
 ## 0.0.3 (2026-12-04)
 

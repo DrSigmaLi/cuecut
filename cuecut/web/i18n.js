@@ -28,6 +28,7 @@ const STR = {
     confirmApprove: 'Approve this cut?\nThis records exactly the files the page plays now.',
     earlier: 'An earlier cut was approved; the files changed since.', agentSays: 'Agent',
     handedToast: 'Handed back', approvedToast: 'Approved', reopenedToast: 'Approval withdrawn',
+    untrusted: 'This folder defines hooks or gates. They do not run until you trust it: {cmd}',
   },
   zh: {
     notes: '标注', cues: '台词', stats: '语速', search: '搜索台词和标注（/）',
@@ -56,6 +57,7 @@ const STR = {
     confirmApprove: '确认通过这一版？\n会记录页面现在播放的这些文件。',
     earlier: '之前通过的是更早的一版，文件之后变过。', agentSays: 'Agent',
     handedToast: '已交回', approvedToast: '已通过', reopenedToast: '已撤回',
+    untrusted: '这个文件夹定义了 hooks 或 gates，确认信任之前不会运行：{cmd}',
   },
 };
 

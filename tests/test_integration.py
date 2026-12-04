@@ -1,11 +1,15 @@
 """Tests of the integration API: the event feed. Run: python -m unittest discover -s tests"""
 import io
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from cuecut import cli, config, events, rounds
 from cuecut.notes import NoteStore
@@ -166,6 +170,139 @@ class ApiTest(Folder):
         try:
             self.assertIs(app.store, f.store)
             self.assertIs(app.rounds, f.rounds)
+        finally:
+            srv.server_close()
+
+
+RECORDER = """import json, os, sys, time
+time.sleep(float(sys.argv[2]) if len(sys.argv) > 2 else 0)
+ev = json.loads(sys.stdin.read())
+with open(sys.argv[1], "a", encoding="utf-8") as f:
+    f.write(json.dumps({"kind": ev["kind"], "seq": ev["seq"], "env": os.environ.get("CUECUT_EVENT_KIND"),
+                        "args": sys.argv[3:], "cwd": os.getcwd()}) + "\\n")
+"""
+
+
+def join_hooks(timeout=20):
+    for t in threading.enumerate():
+        if t.name.startswith("cuecut-hook-"):
+            t.join(timeout)
+
+
+class HookTest(Folder):
+    def setUp(self):
+        super().setUp()
+        self.home = Path(self.tmp.name) / "_home"
+        self.home.mkdir()
+        self.env = mock.patch.dict(os.environ, {"CUECUT_HOME": str(self.home)})
+        self.env.start()
+        self.recorder = self.home / "recorder.py"
+        self.recorder.write_text(RECORDER, encoding="utf-8")
+        self.out = self.home / "got.jsonl"
+
+    def tearDown(self):
+        join_hooks()
+        self.env.stop()
+        super().tearDown()
+
+    def hook(self, on, *extra, delay=0, timeout=None):
+        e = {"on": on, "run": [sys.executable, str(self.recorder), str(self.out), str(delay), *extra]}
+        if timeout:
+            e["timeout"] = timeout
+        return e
+
+    def write_home(self, **doc):
+        (self.home / "config.json").write_text(json.dumps(doc), encoding="utf-8")
+
+    def write_review(self, **doc):
+        (self.dir / "review.json").write_text(json.dumps({"media": "take.wav", **doc}), encoding="utf-8")
+
+    def got(self):
+        join_hooks()
+        if not self.out.exists():
+            return []
+        return [json.loads(ln) for ln in self.out.read_text(encoding="utf-8").splitlines()]
+
+    def test_a_home_hook_runs_with_the_event(self):
+        from cuecut import api
+        self.write_home(hooks=[self.hook(["round.handback"], "{kind}", "r{round}", "{folder}")])
+        f = api.open_folder(self.dir)
+        f.add(0.1, "too loud")
+        self.assertEqual(self.got(), [])  # note.created is not one of the kinds asked for
+        f.rounds.handback()
+        [g] = self.got()
+        self.assertEqual((g["kind"], g["env"], g["seq"]), ("round.handback", "round.handback", 2))
+        self.assertEqual(g["args"][:2], ["round.handback", "r1"])
+        self.assertEqual(Path(g["args"][2]), self.dir.resolve())
+        self.assertEqual(Path(g["cwd"]).resolve(), self.dir.resolve())
+        self.assertIn("hook home round.handback seq=2 exit=0", (self.cfg.state_dir / "hooks.log").read_text("utf-8"))
+
+    def test_folder_hooks_run_only_when_trusted(self):
+        from cuecut import api, hooks
+        self.write_review(hooks=[self.hook(["*"])])
+        cfg = config.load(self.dir)
+        self.assertTrue(hooks.untrusted(cfg))
+        api.open_folder(self.dir).add(0.1, "a")
+        self.assertEqual(self.got(), [])
+        code, out = self.cli("trust", str(self.dir))
+        self.assertEqual(code, 0)
+        self.assertIn("trusted", out)
+        api.open_folder(self.dir).add(0.1, "b")
+        self.assertEqual([g["kind"] for g in self.got()], ["note.created"])
+        # a changed hook is not trusted any more
+        self.write_review(hooks=[self.hook(["*"], "changed")])
+        self.assertTrue(hooks.untrusted(config.load(self.dir)))
+        api.open_folder(self.dir).add(0.1, "c")
+        self.assertEqual(len(self.got()), 1)
+        self.cli("trust", str(self.dir))
+        self.assertEqual(self.cli("trust", str(self.dir), "--revoke")[1].strip(), "trust withdrawn")
+        self.assertTrue(hooks.untrusted(config.load(self.dir)))
+
+    def test_a_failing_or_slow_hook_changes_nothing(self):
+        from cuecut import api
+        self.write_home(hooks=[{"on": ["*"], "run": [sys.executable, "-c", "import sys; sys.exit(5)"]},
+                               self.hook(["*"], delay=5, timeout=0.5),
+                               {"on": ["*"], "run": ["no-such-program-cuecut-test"]}])
+        f = api.open_folder(self.dir)
+        f.add(0.1, "kept")
+        join_hooks()
+        self.assertEqual(len(f.notes()), 1)
+        log = (self.cfg.state_dir / "hooks.log").read_text("utf-8")
+        self.assertIn("exit=5", log)
+        self.assertIn("killed after 0.5 s", log)
+        self.assertIn("could not start", log)
+
+    def test_the_command_line_waits_for_its_hooks(self):
+        self.write_home(hooks=[self.hook(["round.ready"], delay=0.5)])
+        env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
+        p = subprocess.run([sys.executable, "-m", "cuecut", "notes", str(self.dir), "ready", "v2"], env=env,
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertTrue(self.out.exists())  # written by the hook before the process ended
+        self.assertEqual(json.loads(self.out.read_text("utf-8"))["kind"], "round.ready")
+
+    def test_bad_entries_are_refused(self):
+        for bad in ([{"on": ["*"], "run": "echo hi"}], [{"on": [], "run": ["x"]}], [{"on": ["*"], "run": ["x"], "x": 1}],
+                    {"on": ["*"]}, [{"on": ["*"], "run": ["x"], "timeout": -1}]):
+            self.write_review(hooks=bad)
+            with self.assertRaises(config.ConfigError):
+                config.load(self.dir)
+        self.write_review(gates=[{"name": "g", "before": ["publish"], "run": ["x"]}])
+        with self.assertRaises(config.ConfigError):
+            config.load(self.dir)
+
+    def test_the_page_says_when_a_folder_is_not_trusted(self):
+        from cuecut.server import make_server
+        self.write_review(hooks=[self.hook(["*"])])
+        srv, app = make_server(config.load(self.dir), port=0)
+        try:
+            self.assertTrue(app.config_payload()["untrusted"])
+        finally:
+            srv.server_close()
+        self.cli("trust", str(self.dir))
+        srv, app = make_server(config.load(self.dir), port=0)
+        try:
+            self.assertFalse(app.config_payload()["untrusted"])
         finally:
             srv.server_close()
 

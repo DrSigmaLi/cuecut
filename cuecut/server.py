@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import api, lan_gate, media
+from . import api, hooks, lan_gate, media
 from .config import Config
 from .notes import NoteError
 
@@ -114,7 +114,8 @@ class App:
         c = self.cfg
         return {"title": c.title, "mode": self.mode(), "media": self.file_url(c.media), "audio": self.file_url(c.audio),
                 "mediaName": c.rel(c.media), "cues": c.rel(c.cues), "lang": c.lang,
-                "waveform": bool(c.audio), "folder": c.folder.name}
+                "waveform": bool(c.audio), "folder": c.folder.name,
+                "untrusted": hooks.untrusted(c), "trustCmd": f'cuecut trust "{c.folder}"'}
 
     def state_payload(self) -> dict:
         c = self.cfg

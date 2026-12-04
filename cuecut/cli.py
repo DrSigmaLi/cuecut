@@ -14,6 +14,7 @@
   cuecut notes  <folder> round  [--json]                  whose move it is, and whether the cut is approved
   cuecut hub    [--port 8700] [--pool 8701-8799] [--lan] [--idle-exit 10800]
   cuecut submit <folder> [--title T] [--ready]
+  cuecut trust  <folder> [--show | --revoke]              let the folder's own hooks and gates run (hooks.py)
 """
 from __future__ import annotations
 
@@ -167,6 +168,36 @@ def cmd_hub(a) -> int:
     return 0
 
 
+def _entry_line(e: dict, what: str) -> str:
+    when = ",".join(e["on"] if what == "hooks" else e["before"])
+    name = f" {e['name']}:" if what == "gates" else ""
+    return f"  {what[:-1]}{name} {when} -> {json.dumps(e['run'], ensure_ascii=False)}"
+
+
+def cmd_trust(a) -> int:
+    from . import hooks
+    cfg = config_mod.load(a.folder)
+    own = [("hooks", e) for e in cfg.hooks] + [("gates", e) for e in cfg.gates]
+    if a.revoke:
+        print("trust withdrawn" if hooks.revoke(cfg) else "this folder was not trusted")
+        return 0
+    home = hooks.home_config()
+    mine = [("hooks", e) for e in home.get("hooks", [])] + [("gates", e) for e in home.get("gates", [])]
+    if a.show:
+        print(f"{hooks.home() / 'config.json'} (yours, always run):")
+        print("\n".join(_entry_line(e, w) for w, e in mine) or "  nothing")
+    print(f"{cfg.folder / 'review.json'}:")
+    print("\n".join(_entry_line(e, w) for w, e in own) or "  nothing")
+    if not own:
+        return 0
+    if a.show:
+        print("trusted: these run" if hooks.is_trusted(cfg) else "not trusted: these do not run")
+        return 0
+    hooks.trust(cfg)
+    print("trusted: these now run. Any change to them needs `cuecut trust` again.")
+    return 0
+
+
 def cmd_submit(a) -> int:
     from .hub import submit
     key = submit(a.folder, title=a.title, ready=a.ready)
@@ -237,6 +268,13 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--title")
     u.add_argument("--ready", action="store_true", help="mark it ready for review (otherwise: in progress)")
     u.set_defaults(func=cmd_submit)
+
+    t = sub.add_parser("trust", help="let a folder's own hooks and gates (review.json) run")
+    t.add_argument("folder")
+    g = t.add_mutually_exclusive_group()
+    g.add_argument("--show", action="store_true", help="list the hooks and gates that apply; change nothing")
+    g.add_argument("--revoke", action="store_true", help="withdraw the trust")
+    t.set_defaults(func=cmd_trust)
     return ap
 
 

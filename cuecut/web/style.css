@@ -83,6 +83,8 @@ button.toggle.on { background: var(--accent); color: var(--accent-ink); border-c
 .round[data-turn="approved"] .round-state { color: var(--checked); }
 .round-msg { font-size: 12px; overflow-wrap: anywhere; }
 .round-msg:empty { display: none; }
+.round-warn { font-size: 12px; color: var(--open); overflow-wrap: anywhere; white-space: pre-wrap; }
+.round-warn:empty { display: none; }
 .round-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 button.approve { background: var(--checked); color: #06210f; border-color: var(--checked); font-weight: 600; }
 button:disabled { opacity: .45; cursor: default; }

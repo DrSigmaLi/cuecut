@@ -263,6 +263,7 @@ function renderRound() {
   }
   $('round-state').textContent = `${tf('roundN', {n: r.round})} · ${line}`;
   $('round-msg').textContent = msg;
+  $('round-warn').textContent = S.cfg?.untrusted ? tf('untrusted', {cmd: S.cfg.trustCmd}) : '';
   ap.textContent = t('approve');
   ap.disabled = !r.approve_allowed;
   ap.title = r.open_notes ? tf('approveBlocked', {n: r.open_notes}) : '';

@@ -11,6 +11,8 @@ review.json (every key optional; paths are relative to the folder, or to `root` 
       "audio_offset": 0.0,                 # where in the cut the audio file starts (Remotion mode): shifts the waveform
       "lang":    "en",                     # "en" counts words per second, "zh" characters per second
       "state_dir": ".review",              # where notes.json and events.log live (always relative to this folder)
+      "hooks": [...],                      # commands run when something happens (hooks.py); need `cuecut trust`
+      "gates": [...],                      # commands that can refuse `ready` or an approval; need `cuecut trust`
       "remotion": {                        # play a Remotion composition instead of a media file
         "entry": "remotion/Review.tsx",    #   module exporting component, fps, width, height, durationInFrames
         "props": "props.json",             #   input props, reloaded live when the file changes
@@ -66,6 +68,8 @@ class Config:
     state_dir: Path
     remotion: Remotion | None
     watched: list[Path] = field(default_factory=list)
+    hooks: list[dict] = field(default_factory=list)  # as review.json gives them; run only once trusted (hooks.py)
+    gates: list[dict] = field(default_factory=list)
 
     def rel(self, p: Path | None) -> str | None:
         return p.relative_to(self.root).as_posix() if p else None
@@ -133,4 +137,43 @@ def load(folder: str | Path, **over) -> Config:
                  audio_offset=float(doc.get("audio_offset", 0) or 0), lang=doc.get("lang"), state_dir=state_dir,
                  remotion=rem)
     cfg.watched = [p for p in (media, audio, cues, rem and rem.props, rem and rem.entry, cfg_file) if p]
+    cfg.hooks = entries(doc.get("hooks"), "hooks")
+    cfg.gates = entries(doc.get("gates"), "gates")
     return cfg
+
+
+HOOK_KEYS = {"on", "run", "timeout"}
+GATE_KEYS = {"name", "before", "run", "timeout"}
+GATE_STEPS = ("ready", "approve")
+
+
+def entries(raw, what: str, source: str = "review.json") -> list[dict]:
+    """Check a `hooks` or `gates` list. `run` is an argv list, never a shell string."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ConfigError(f"{source}: {what} must be a list")
+    out = []
+    for i, e in enumerate(raw):
+        where = f"{source}: {what}[{i}]"
+        if not isinstance(e, dict):
+            raise ConfigError(f"{where} must be an object")
+        extra = set(e) - (HOOK_KEYS if what == "hooks" else GATE_KEYS)
+        if extra:
+            raise ConfigError(f"{where}: unknown key {', '.join(sorted(extra))}")
+        run = e.get("run")
+        if not (isinstance(run, list) and run and all(isinstance(x, str) for x in run)):
+            raise ConfigError(f"{where}: run must be a non-empty list of strings (argv, no shell)")
+        t = e.get("timeout")
+        if t is not None and not (isinstance(t, (int, float)) and t > 0):
+            raise ConfigError(f"{where}: timeout must be a positive number of seconds")
+        key, allowed = ("on", None) if what == "hooks" else ("before", GATE_STEPS)
+        vals = e.get(key)
+        if not (isinstance(vals, list) and vals and all(isinstance(x, str) for x in vals)):
+            raise ConfigError(f"{where}: {key} must be a non-empty list of strings")
+        if allowed and set(vals) - set(allowed):
+            raise ConfigError(f"{where}: {key} takes {' and '.join(allowed)}")
+        if what == "gates" and not isinstance(e.get("name"), str):
+            raise ConfigError(f"{where}: name must be a string")
+        out.append(dict(e))
+    return out
