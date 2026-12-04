@@ -7,8 +7,9 @@ const $ = (id) => document.getElementById(id);
 const S = {
   cfg: null, state: null, player: null, cues: [], rows: [], stats: null, lang: 'en', peaks: null,
   notes: [], filter: 'all', search: '', loop: false, sel: null, view: null, composing: null, editing: null,
-  tab: 'notes', round: null,
+  tab: 'notes', round: null, autoNote: true,
 };
+try { S.autoNote = localStorage.getItem('cuecut-autonote') !== '0'; } catch { /* storage blocked: on */ }
 
 // ------------------------------------------------------------------------------------------------ utilities
 const fmt = (s) => {
@@ -282,26 +283,43 @@ function cueIndexBefore(s) {
 }
 
 // ------------------------------------------------------------------------------------------------ notes ui
-function openComposer(note = null) {
+// The note bar sits under the timeline. It opens on N, on Edit, and (unless "Note on seek" is off) when a click or
+// drag on the timeline ends: playback pauses there and the cursor is in the bar, so Enter adds the note at that time.
+// Moving the playhead again while a new note is open moves the note's time and keeps what was typed.
+function openComposer(note = null, at = null) {
   const p = S.player;
   if (!p) return;
   p.pause();
   const sel = S.sel;
-  const t0 = note ? note.t : sel ? sel[0] : p.time();
+  const t0 = note ? note.t : sel ? sel[0] : at ?? p.time();
   const t1 = note ? note.t2 : sel ? sel[1] : null;
   const cue = note ? S.cues.find((c) => c.id === note.cue) : cueAt(t0);
+  const retarget = !note && S.composing && !S.composing.id;  // a new note already open: keep its text
   S.composing = {t: t0, t2: t1, cue: cue?.id || null, id: note?.id || null};
   $('composer').hidden = false;
   $('composer-at').textContent = t1 != null ? `${t('newRange')} ${fmt(t0)} – ${fmt(t1)}` : `${t('newNote')} ${fmt(t0)}`;
   $('composer-cue').textContent = cue ? `“${cue.text}”` : '';
-  $('note-text').value = note?.text || '';
-  $('note-text').placeholder = t('placeholder');
   const sg = $('note-suggest');
+  if (!retarget) {
+    $('note-text').value = note?.text || '';
+    sg.value = note?.suggest || '';
+  }
+  $('note-text').placeholder = t('placeholder');
   sg.hidden = !cue;
-  sg.value = note?.suggest || '';
   sg.placeholder = cue ? `${t('suggest')}` : '';
-  switchTab('notes');
+  growNote();
   $('note-text').focus();
+}
+// play again: a new note bar left empty closes, so seeking to look is not a commitment to write
+function playOn() {
+  const c = S.composing;
+  if (c && !c.id && !$('note-text').value.trim() && !$('note-suggest').value.trim()) closeComposer();
+  S.player?.play();
+}
+function growNote() {
+  const ta = $('note-text');
+  ta.style.height = 'auto';
+  ta.style.height = `${Math.min(ta.scrollHeight + 2, 140)}px`;
 }
 function closeComposer() {
   S.composing = null;
@@ -565,14 +583,20 @@ function timelineEvents() {
   box.addEventListener('pointerleave', () => (tip.style.display = 'none'));
   box.addEventListener('pointerup', (e) => {
     const p = pos(e);
+    let noteAt = null;  // where the note bar opens, when a click or drag ended on the timeline
     if (down && !down.moved) {
       const n = noteNear(p.x, p.y, p.w);
       S.sel = null; updateSel();
-      S.player?.seek(n ? n.t : sOf(p.x, p.w));
+      const s = Math.min(Math.max(0, sOf(p.x, p.w)), S.player?.duration() || 0);
+      S.player?.seek(n ? n.t : s);
       if (n) { switchTab('notes'); document.querySelector(`.note[data-id="${n.id}"]`)?.scrollIntoView({block: 'nearest'}); }
+      else noteAt = s;
+    } else if (down && down.moved) {
+      noteAt = down.range ? (S.sel ? S.sel[0] : null) : Math.min(Math.max(0, sOf(p.x, p.w)), S.player?.duration() || 0);
     }
     down = null;
     drawTimeline();
+    if (noteAt != null && S.autoNote) openComposer(null, noteAt);
   });
   box.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -662,7 +686,7 @@ function keys(e) {
   const p = S.player;
   if (!p) return;
   const k = e.key;
-  if (k === ' ') { e.preventDefault(); p.playing() ? p.pause() : p.play(); }
+  if (k === ' ') { e.preventDefault(); p.playing() ? p.pause() : playOn(); }
   else if (k === 'n' || k === 'N') { e.preventDefault(); openComposer(); }
   else if (k === 'ArrowLeft' || k === 'ArrowRight') {
     e.preventDefault();
@@ -704,9 +728,16 @@ async function main() {
   $('handback').onclick = () => roundAction('handback', 'handedToast');
   $('approve').onclick = () => { if (confirm(t('confirmApprove'))) roundAction('approve', 'approvedToast'); };
   $('reopen').onclick = () => roundAction('reopen', 'reopenedToast');
-  $('playbtn').onclick = () => (S.player?.playing() ? S.player.pause() : S.player?.play());
+  $('playbtn').onclick = () => (S.player?.playing() ? S.player.pause() : playOn());
   $('speed').onchange = () => S.player?.setRate(+$('speed').value);
   $('loopbtn').onclick = () => { S.loop = !S.loop; $('loopbtn').classList.toggle('on', S.loop); };
+  $('autonote').classList.toggle('on', S.autoNote);
+  $('autonote').onclick = () => {
+    S.autoNote = !S.autoNote;
+    $('autonote').classList.toggle('on', S.autoNote);
+    try { localStorage.setItem('cuecut-autonote', S.autoNote ? '1' : '0'); } catch { /* storage blocked */ }
+  };
+  $('note-text').addEventListener('input', growNote);
   $('langbtn').onclick = () => { toggleLang(); applyText(); };
   $('helpbtn').onclick = () => $('help').showModal();
   $('composer').onsubmit = (e) => { e.preventDefault(); saveComposer(); };

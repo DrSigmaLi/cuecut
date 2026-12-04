@@ -259,13 +259,18 @@ CueCut defines the round and leaves the agent to you. The contract is
 | Key | Action |
 |---|---|
 | Space | play / pause |
+| click or drag on the timeline | move the playhead and open the note bar there (button **Note on seek**, on by default); Enter adds the note at that time |
 | N | note at the playhead, or on the selected range |
+| Enter | add the note (Shift+Enter: new line) |
 | ← → | 1 s back / forward (Shift: 5 s) |
 | [ ] | previous / next line |
 | L | loop the current line or the selection |
 | / | search lines and notes |
-| Esc | close the note box, clear the selection |
-| drag on the timeline | move the playhead; Shift+drag selects a range; wheel zooms, Shift+wheel pans, double-click resets |
+| Esc | close the note bar, clear the selection |
+| on the timeline | Shift+drag selects a range (the note bar opens on it); wheel zooms, Shift+wheel pans, double-click resets |
+
+The note bar sits under the timeline. Playback pauses while it is open; moving the playhead again before Enter
+moves the note's time and keeps the text; playing again closes a bar left empty.
 
 ## Other devices
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 (2026-12-04)
+
+- **The note bar opens where you seek.** The note composer moved from the side panel to one row under the timeline.
+  A click or drag on the timeline pauses playback and opens it at that time with the cursor in it; Enter (or **Add
+  note**) adds the note there. Moving the playhead again before Enter moves the note's time and keeps the text;
+  playing again closes a bar left empty; a Shift+drag range opens it on the range. The button **Note on seek** in
+  the transport turns the automatic opening off, remembered per browser; N and Edit open the bar as before.
+
 ## 0.1.0 (2026-12-04)
 
 The integration API, version 1: CueCut defines the review round and the points where your own programs attach to
