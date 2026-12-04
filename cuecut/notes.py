@@ -84,7 +84,11 @@ class NoteStore:
                 try:
                     fd = os.open(self.lockfile, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                     break
-                except FileExistsError:
+                except (FileExistsError, PermissionError) as e:
+                    # Windows answers PermissionError, not FileExistsError, while another writer's
+                    # lock file is being deleted; elsewhere a PermissionError is a real refusal
+                    if isinstance(e, PermissionError) and (os.name != "nt" or not self.dir.is_dir()):
+                        raise
                     try:  # a lock left by a crashed writer is stale after 30 s
                         if time.time() - self.lockfile.stat().st_mtime > 30:
                             self.lockfile.unlink()

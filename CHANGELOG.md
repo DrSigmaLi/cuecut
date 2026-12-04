@@ -2,6 +2,8 @@
 
 ## 0.2.5 (2026-12-05)
 
+- Fixed: on Windows, two writers in one folder could fail with `PermissionError` on `.review/.notes.lock`
+  while the other was releasing it; the writer now waits for the lock as it does elsewhere.
 - **Choices: preview and pick candidates for a spot in the cut.** The agent writes an offer file (named by `choices`
   in review.json): spots in the cut, each with candidates (footage, a picture, a sound) that have a thumbnail, a
   preview, short facts and a source link. The page shows them in a **Choices** tab and as a lane under the notes on
