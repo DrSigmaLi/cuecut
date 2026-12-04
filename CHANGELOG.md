@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2 (2026-12-04)
+
+- **The hub page has two tabs.** **Tasks** splits the folders into **To do** (the reviewer's move, with something
+  to look at), **In progress** (handed back, with the agent) and **Done** (the approved cut is the one on disk),
+  each with its count. **All** lists every folder, filtered by kind. A search box filters both; the tab and the
+  filters are remembered per browser.
+- **Stop** on a row ends the page server the hub started (`POST /hub/api/stop {key}`); the next **Open** starts it
+  again.
+- `/hub/api/list` rows gain `kind` (`video`, `audio`, `text`, `remotion`) and `done`.
+
 ## 0.1.1 (2026-12-04)
 
 - **The note bar opens where you seek.** The note composer moved from the side panel to one row under the timeline.

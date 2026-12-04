@@ -229,11 +229,14 @@ cuecut hub                                  # http://127.0.0.1:8700/
 cuecut submit ./ep12 --title "EP12 rough cut v03" --ready
 ```
 
-The hub lists each submitted folder, marked *ready* or *in progress*, with its note counts and whose move it is.
-Folders that wait for the reviewer come first under **Needs you**, then the ones with the agent. **Open** starts
+The hub lists each submitted folder, marked *ready* or *in progress*, with its kind (video, audio, text, Remotion),
+its note counts and whose move it is. **Tasks** splits the folders into **To do** (the reviewer's move, with
+something to look at), **In progress** (handed back, with the agent) and **Done** (the cut on disk is the approved
+one; a later change to the files takes it out again). **All** lists every folder, filtered by kind; the search box
+filters both. **Open** starts
 `cuecut serve` on a free port from `--pool` (default 8701–8799) if none is running, and redirects to it. Page
 servers started by the hub exit after `--idle-exit` seconds without a request (default 3 h) and start again on the
-next visit. The register is `~/.cuecut/hub.json` (`CUECUT_HOME` overrides the folder). `--meta key=value`
+next visit; **Stop** ends one now. The register is `~/.cuecut/hub.json` (`CUECUT_HOME` overrides the folder). `--meta key=value`
 keeps free-form text on an entry, shown on the hub.
 
 ## Integrating your own agent

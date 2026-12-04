@@ -6,45 +6,80 @@
 <title>CueCut hub</title>
 <link rel="stylesheet" href="/_desk/style.css">
 <style>
-  body { display: block; }
-  .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
-  .group { margin: 18px 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
-  .group.you { color: var(--open); }
-  .row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 8px 0; }
+  body { display: flex; flex-direction: column; }
+  .bar { flex-wrap: wrap; padding-top: 0; padding-bottom: 0; position: sticky; top: 0; z-index: 2; }
+  .bar .title { flex: 0 0 auto; padding: 9px 0; }
+  .htabs { display: flex; align-self: stretch; }
+  .htabs button { border: 0; border-radius: 0; background: transparent; padding: 10px 14px; color: var(--muted); border-bottom: 2px solid transparent; }
+  .htabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .bar #search { margin-left: auto; }
+  main { flex: 1; overflow: auto; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 10px 16px 48px; }
+  .toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 0 10px; }
+  .toolbar .sp { flex: 1; }
+  .chips button { padding: 2px 11px; font-size: 12px; border-radius: 12px; }
+  .chips button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .chips button b { margin-left: 4px; color: var(--open); font-weight: 600; }
+  .chips button.on b { color: inherit; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
   .row.you { border-color: var(--open); }
-  .row h3 { margin: 0 0 2px; font-size: 15px; }
+  .row h3 { margin: 0 0 2px; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .meta { color: var(--muted); font-size: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
   .row .turn { font-size: 13px; margin: 3px 0; }
   .badge { border-radius: 9px; padding: 0 7px; font-size: 11px; color: #000; }
   .b-ready { background: var(--checked); } .b-wip { background: var(--muted); } .b-run { background: var(--accent); }
   .b-you { background: var(--open); } .b-agent { background: var(--doing); } .b-ok { background: var(--checked); }
+  .b-kind { background: transparent; color: var(--muted); border: 1px solid var(--line); }
   .acts { display: flex; gap: 6px; }
-  a.primary { background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 4px 12px; text-decoration: none; font-weight: 600; }
+  a.primary { background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 4px 12px; text-decoration: none; font-weight: 600; white-space: nowrap; }
   .counts span { margin-right: 8px; }
   .kv { color: var(--text); }
+  .empty { padding: 40px 0; text-align: center; }
+  @media (max-width: 700px) { .row { grid-template-columns: 1fr; } .bar #search { flex-basis: 100%; margin: 0 0 8px; } }
 </style>
 </head>
 <body>
-<header class="bar"><div class="title"><strong id="h">CueCut</strong><span class="muted" id="sub"></span></div>
-  <div class="bar-right"><button id="langbtn" class="ghost"></button></div></header>
-<div class="wrap" id="list"></div>
+<header class="bar">
+  <div class="title"><span class="dot" id="live"></span><strong>CueCut hub</strong></div>
+  <nav class="htabs"><button data-tab="tasks"></button><button data-tab="all"></button></nav>
+  <input id="search" type="search" autocomplete="off">
+  <div class="bar-right"><button id="langbtn" class="ghost"></button></div>
+</header>
+<main><div class="wrap" id="list"></div></main>
 <script type="module">
 import {lang, toggleLang} from '/_desk/i18n.js';
 const L = {
-  en: {sub: 'every submitted review folder', open: 'Open', remove: 'Remove', ready: 'ready', wip: 'in progress', running: 'running',
-       missing: 'folder missing', empty: 'Nothing submitted yet. Run: cuecut submit <folder> --ready', o: 'open', d: 'doing', n: 'done', c: 'checked', confirm: 'Remove from the hub? (notes stay in the folder)',
-       gYou: 'Needs you', gAgent: 'With the agent', gRest: 'Everything else', round: 'round',
+  en: {tasks: 'Tasks', all: 'All', search: 'Filter: title, folder, notes', open: 'Open', remove: 'Remove', stop: 'Stop',
+       ready: 'ready', wip: 'in progress', running: 'running',
+       missing: 'folder missing', empty: 'Nothing submitted yet. Run: cuecut submit <folder> --ready', none: 'Nothing here.',
+       nomatch: 'No folder matches.', o: 'open', d: 'doing', n: 'done', c: 'checked',
+       confirm: 'Remove from the hub? (notes stay in the folder)',
+       todo: 'To do', doing: 'In progress', fin: 'Done', every: 'All', video: 'Video', audio: 'Audio', text: 'Text', remotion: 'Remotion',
+       round: 'round', live: '{n} running · {o} open notes',
        you: 'your move', agentWait: 'handed back {t}, not picked up yet', agentTook: 'handed back {t}, picked up {u}',
        added: '{n} note(s) added since the hand-back', approved: 'approved {t}', toCheck: '{n} to check', says: 'agent'},
-  zh: {sub: '所有提交的审阅文件夹', open: '打开', remove: '移除', ready: '可审', wip: '制作中', running: '运行中',
-       missing: '文件夹不存在', empty: '还没有提交。运行：cuecut submit <folder> --ready', o: '待处理', d: '处理中', n: '已处理', c: '已确认', confirm: '从列表移除？（标注仍留在文件夹里）',
-       gYou: '待你处理', gAgent: '在 agent 手里', gRest: '其他', round: '第 {n} 轮',
+  zh: {tasks: '任务', all: '全部', search: '筛选：标题、文件夹、标注', open: '打开', remove: '移除', stop: '停止',
+       ready: '可审', wip: '制作中', running: '运行中',
+       missing: '文件夹不存在', empty: '还没有提交。运行：cuecut submit <folder> --ready', none: '这里没有内容。',
+       nomatch: '没有匹配的文件夹。', o: '待处理', d: '处理中', n: '已处理', c: '已确认',
+       confirm: '从列表移除？（标注仍留在文件夹里）',
+       todo: '待办', doing: '进行中', fin: '已完成', every: '全部', video: '视频', audio: '音频', text: '文稿', remotion: 'Remotion',
+       round: '第 {n} 轮', live: '{n} 个运行中 · {o} 条待处理标注',
        you: '轮到你', agentWait: '{t} 已交回，agent 还没接手', agentTook: '{t} 已交回，{u} agent 已接手',
        added: '交回之后又加了 {n} 条标注', approved: '{t} 已通过', toCheck: '{n} 条待确认', says: 'agent'},
 };
 const t = (k, v = {}) => L[lang()][k].replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const clock = (s) => (s || '').slice(11, 16);
+const $ = (id) => document.getElementById(id);
+const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
+const recall = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+const UI = {tab: recall('cuecut-hub-tab', 'tasks'), task: recall('cuecut-hub-task', 'todo'), kind: recall('cuecut-hub-kind', 'every')};
+let pages = [];
+
+// Tasks: whose move it is. Done is a cut whose approval still holds; In progress is a round with the agent.
+const bucket = (p) => p.done ? 'fin' : p.needs_you ? 'todo' : p.round?.turn === 'agent' ? 'doing' : null;
+
 function turnLine(p) {
   const r = p.round;
   if (!r) return null;
@@ -63,6 +98,7 @@ function turnLine(p) {
   }
   return line;
 }
+const post = (url, body) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
 function rowOf(p) {
   const row = el('div', 'row' + (p.needs_you ? ' you' : '')), left = el('div');
   left.append(el('h3', null, p.title));
@@ -70,6 +106,7 @@ function rowOf(p) {
   if (turn) left.append(turn);
   const meta = el('div', 'meta');
   meta.append(el('span', `badge ${p.ready ? 'b-ready' : 'b-wip'}`, p.ready ? t('ready') : t('wip')));
+  if (p.kind) meta.append(el('span', 'badge b-kind', t(p.kind)));
   if (p.running) meta.append(el('span', 'badge b-run', t('running')));
   meta.append(el('span', null, p.folder), el('span', null, p.media || ''), el('span', null, (p.submitted || '').replace('T', ' ')));
   for (const [k, v] of Object.entries(p.meta || {})) meta.append(el('span', 'kv', `${k}: ${v}`));
@@ -83,33 +120,73 @@ function rowOf(p) {
   }
   left.append(meta);
   const acts = el('div', 'acts');
-  if (!p.missing) { const a = el('a', 'primary', t('open')); a.href = `/hub/open/${encodeURIComponent(p.key)}`; acts.append(a); }
+  if (!p.missing) { const a = el('a', 'primary', t('open')); a.href = `/hub/open/${encodeURIComponent(p.key)}`; a.target = '_blank'; a.rel = 'noopener'; acts.append(a); }
+  const st = el('button', 'ghost', t('stop'));
+  st.disabled = !p.running;
+  st.onclick = async () => { await post('/hub/api/stop', {key: p.key}); load(); };
   const rm = el('button', 'ghost', t('remove'));
-  rm.onclick = async () => { if (confirm(t('confirm'))) { await fetch('/hub/api/remove', {method: 'POST', body: JSON.stringify({key: p.key})}); load(); } };
-  acts.append(rm);
+  rm.onclick = async () => { if (confirm(t('confirm'))) { await post('/hub/api/remove', {key: p.key}); load(); } };
+  acts.append(st, rm);
   row.append(left, acts);
   return row;
 }
-async function load() {
-  document.getElementById('sub').textContent = t('sub');
-  document.getElementById('langbtn').textContent = lang() === 'en' ? '中文' : 'English';
-  const {pages} = await (await fetch('/hub/api/list')).json();
-  const box = document.getElementById('list');
-  box.textContent = '';
-  if (!pages.length) { box.append(el('p', 'muted', t('empty'))); return; }
-  // Whose move it is decides the order: what waits for the reviewer comes first.
-  const groups = [['gYou', pages.filter((p) => p.needs_you)],
-                  ['gAgent', pages.filter((p) => !p.needs_you && p.round?.turn === 'agent')],
-                  ['gRest', pages.filter((p) => !p.needs_you && p.round?.turn !== 'agent')]];
-  for (const [name, rows] of groups) {
-    if (!rows.length) continue;
-    box.append(el('div', 'group' + (name === 'gYou' ? ' you' : ''), `${t(name)} · ${rows.length}`));
-    for (const p of rows) box.append(rowOf(p));
+function chips(items, current, set) {
+  const box = el('div', 'chips');
+  for (const [k, label, n] of items) {
+    const b = el('button', k === current ? 'on' : null, label);
+    if (n != null) b.append(el('b', null, String(n)));
+    b.onclick = () => set(k);
+    box.append(b, ' ');
   }
+  return box;
 }
-document.getElementById('langbtn').onclick = () => { toggleLang(); load(); };
+function render() {
+  for (const b of document.querySelectorAll('.htabs button')) {
+    b.classList.toggle('on', b.dataset.tab === UI.tab);
+    b.textContent = t(b.dataset.tab);
+    const n = b.dataset.tab === 'tasks' ? pages.filter((p) => bucket(p) === 'todo').length : 0;
+    if (n) b.append(' ', el('span', 'count', String(n)));
+  }
+  $('search').placeholder = t('search');
+  $('langbtn').textContent = lang() === 'en' ? '中文' : 'English';
+  const q = $('search').value.trim().toLowerCase();
+  const hit = (p) => !q || [p.title, p.folder, p.media, p.round?.message, ...Object.values(p.meta || {})].join(' ').toLowerCase().includes(q);
+  const box = $('list');
+  box.textContent = '';
+  const bar = el('div', 'toolbar');
+  let rows;
+  if (UI.tab === 'tasks') {
+    const n = (b) => pages.filter((p) => bucket(p) === b).length;
+    bar.append(chips([['todo', t('todo'), n('todo')], ['doing', t('doing'), n('doing')], ['fin', t('fin'), n('fin')]], UI.task,
+      (k) => { UI.task = k; remember('cuecut-hub-task', k); render(); }));
+    rows = pages.filter((p) => bucket(p) === UI.task);
+  } else {
+    const kinds = ['video', 'audio', 'text', 'remotion'].filter((k) => pages.some((p) => p.kind === k));
+    bar.append(chips([['every', t('every'), pages.length], ...kinds.map((k) => [k, t(k), pages.filter((p) => p.kind === k).length])],
+      UI.kind, (k) => { UI.kind = k; remember('cuecut-hub-kind', k); render(); }));
+    rows = pages.filter((p) => UI.kind === 'every' || p.kind === UI.kind);
+  }
+  const running = pages.filter((p) => p.running).length, open = pages.reduce((a, p) => a + (p.counts?.open || 0), 0);
+  bar.append(el('span', 'sp'), el('span', 'muted', t('live', {n: running, o: open})));
+  box.append(bar);
+  rows = rows.filter(hit);
+  if (!pages.length) box.append(el('p', 'muted empty', t('empty')));
+  else if (!rows.length) box.append(el('p', 'muted empty', q ? t('nomatch') : t('none')));
+  else for (const p of rows) box.append(rowOf(p));
+}
+async function load() {
+  try {
+    ({pages} = await (await fetch('/hub/api/list', {cache: 'no-store'})).json());
+    $('live').className = 'dot';
+  } catch { $('live').className = 'dot err'; }
+  render();
+}
+for (const b of document.querySelectorAll('.htabs button')) b.onclick = () => { UI.tab = b.dataset.tab; remember('cuecut-hub-tab', UI.tab); render(); };
+$('search').addEventListener('input', render);
+$('langbtn').onclick = () => { toggleLang(); render(); };
+render();
 load();
-setInterval(load, 5000);
+setInterval(() => { if (!document.hidden) load(); }, 5000);
 </script>
 </body>
 </html>

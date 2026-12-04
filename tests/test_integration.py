@@ -418,6 +418,40 @@ class HubTest(HookBase):
                                 {"name": "broken", "label": "broken", "value": "-"}])
 
 
+class HubTaskTest(HookBase):
+    """The hub page's Tasks tab reads `needs_you`, the round's turn and `done`; All filters by `kind`."""
+
+    def row(self):
+        from cuecut import api, hub
+        key = api.submit(self.dir, ready=True)
+        return key, {r["key"]: r for r in hub.Hub((8701, 8702), False, 0).listing()}[key]
+
+    def test_kind_and_the_three_buckets(self):
+        key, r = self.row()
+        self.assertEqual(r["kind"], "audio")  # take.wav
+        self.assertTrue(r["needs_you"])
+        self.assertFalse(r["done"])
+        self.store.create(0.1, "too loud")
+        self.round.handback()
+        _, r = self.row()
+        self.assertEqual((r["needs_you"], r["round"]["turn"], r["done"]), (False, "agent", False))
+        self.round.ready("fixed")
+        self.store.update(self.store.list()[0]["id"], status="checked")
+        self.round.approve()
+        _, r = self.row()
+        self.assertTrue(r["done"])
+        write_wav(self.dir / "take.wav", seconds=0.3)  # the cut changed after the approval: no longer done
+        _, r = self.row()
+        self.assertFalse(r["done"])
+
+    def test_stop_without_a_server(self):
+        from cuecut import hub
+        key, _ = self.row()
+        self.assertEqual(hub.Hub((8701, 8702), False, 0).stop(key), {"state": "stopped"})
+        with self.assertRaises(KeyError):
+            hub.Hub((8701, 8702), False, 0).stop("no-such-key")
+
+
 class ExampleTest(HookBase):
     def test_the_example_agent_answers_a_round_and_stops_on_approval(self):
         import importlib.util

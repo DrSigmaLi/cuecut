@@ -56,6 +56,18 @@ def _stamp(p: Path | None) -> int:
         return 0
 
 
+AUDIO = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".opus"}
+
+
+def mode_of(cfg: Config) -> str:
+    """What the page plays: "remotion", "text" (a script with no recording: cues only), "audio" or "video"."""
+    if cfg.remotion:
+        return "remotion"
+    if not cfg.media:
+        return "text"
+    return "audio" if cfg.media.suffix.lower() in AUDIO else "video"
+
+
 class App:
     def __init__(self, cfg: Config, lan_token: str | None = None, idle_exit: int = 0,
                  folder: api.Folder | None = None):
@@ -98,12 +110,7 @@ class App:
 
     # ------------------------------------------------------------------ payloads
     def mode(self) -> str:
-        if self.cfg.remotion:
-            return "remotion"
-        if not self.cfg.media:
-            return "text"  # a script with no recording: cues only
-        return "audio" if self.cfg.media.suffix.lower() in {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".opus"} \
-            else "video"
+        return mode_of(self.cfg)
 
     def file_url(self, p: Path | None) -> str | None:
         if not p:

@@ -9,7 +9,13 @@ entry starts `cuecut serve <folder> --port <free port in the pool> --idle-exit <
 on the entry's port, waits for it, and redirects there. A page server ends itself after the idle time and is started
 again on the next visit. The hub's liveness probe sends X-CueCut-Probe so it does not keep a page alive.
 
-Routes: /  the hub page;  /hub/api/list;  /hub/open/<key>;  POST /hub/api/remove {key}.
+Routes: /  the hub page;  /hub/api/list;  /hub/open/<key>;  POST /hub/api/remove {key};  POST /hub/api/stop {key}.
+
+The page has two tabs. Tasks splits the folders by whose move it is: To do (`needs_you`, the reviewer's move with
+something to look at), In progress (handed back, with the agent) and Done (`done`: the cut on disk is the approved
+one). All lists every folder, filtered by `kind` (video, audio, text, remotion) and by search. A row of the list
+carries `kind` and `done` besides the fields below. Stop ends a page server the hub started; the next Open starts
+it again.
 
 For integrations (API version 1):
     meta     `cuecut submit <folder> --meta owner=ana --meta lang=de` (or api.submit(..., meta={...})) keeps
@@ -27,6 +33,7 @@ import http.client
 import json
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -40,7 +47,7 @@ from urllib.parse import unquote, urlparse
 from . import api
 from . import config as config_mod
 from . import lan_gate
-from .server import PROBE_HEADER, WEB
+from .server import PROBE_HEADER, WEB, mode_of
 
 _lock = threading.Lock()
 
@@ -176,6 +183,9 @@ class Hub:
                     row["round"] = {k: r[k] for k in ("round", "turn", "handed_back", "taken", "added", "message",
                                                       "to_check")}
                     row["round"]["approved"] = r["approved"] and r["approved"]["at"]
+                    row["kind"] = mode_of(cfg)
+                    # finished: the cut on disk is the one approved (an approval the files moved away from is not)
+                    row["done"] = r["turn"] == "approved" and bool(r["approved"] and r["approved"].get("current"))
                     # the reviewer's move, and there is something to look at: a page submitted as ready, a turn
                     # the agent returned, or notes the agent marked done
                     row["needs_you"] = r["turn"] == "reviewer" and bool(v.get("ready") or r["round"] > 1
@@ -186,6 +196,26 @@ class Hub:
             out.append(row)
         out.sort(key=lambda r: r.get("submitted") or "", reverse=True)
         return out
+
+    def stop(self, key: str) -> dict:
+        """End the page server the hub started for this entry (its recorded pid), when one answers on its port.
+        Notes live in the folder, so nothing is lost; the next open starts the server again."""
+        with _lock:
+            v = load_register().get("pages", {}).get(key)
+        if not v:
+            raise KeyError(key)
+        if not alive(v.get("port")):
+            return {"state": "stopped"}
+        if not v.get("pid"):
+            return {"state": "running", "error": "this server was not started by the hub"}
+        try:
+            os.kill(int(v["pid"]), signal.SIGTERM)  # TerminateProcess on Windows
+        except OSError as e:
+            return {"state": "running", "error": str(e)}
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and alive(v.get("port")):
+            time.sleep(0.1)
+        return {"state": "running" if alive(v.get("port")) else "stopped"}
 
     def open(self, key: str) -> int:
         with _lock:
@@ -275,14 +305,20 @@ def make_hub_server(hub: Hub, port: int) -> ThreadingHTTPServer:
         def do_POST(self):
             if not lan_gate.admit(self, hub.token):
                 return
-            if urlparse(self.path).path != "/hub/api/remove":
+            path = urlparse(self.path).path
+            if path not in ("/hub/api/remove", "/hub/api/stop"):
                 return self.send_json({"error": "not found"}, 404)
             n = int(self.headers.get("Content-Length") or 0)
             try:
                 key = json.loads(self.rfile.read(n) or b"{}").get("key", "")
             except (json.JSONDecodeError, AttributeError):
                 return self.send_json({"error": "body must be {\"key\": ...}"}, 400)
-            self.send_json({"removed": remove(key)})
+            if path == "/hub/api/remove":
+                return self.send_json({"removed": remove(key)})
+            try:
+                self.send_json(hub.stop(key))
+            except KeyError:
+                self.send_json({"error": f"no page {key}"}, 404)
 
     srv = ThreadingHTTPServer(("0.0.0.0" if hub.lan else "127.0.0.1", port), H)
     srv.daemon_threads = True
