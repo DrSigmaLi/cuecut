@@ -6,6 +6,9 @@
   tabs show, and seven features: automatic refresh, links in a new tab, the detail panel, changes (off = read
   only), the to-do count, figures in Progress, the colour legend. **Reset to defaults** clears them. A server can
   set the defaults with `manifest.defaults`. See [docs/HUB.md](docs/HUB.md), "Settings".
+- **Charts in the detail panel.** A `chart` section draws series over time (one line each, a point's value on hover,
+  dashed marks for events, series on one axis or each on its own scale) with an optional table of every point; for
+  example a project's figures at every collection, per destination. See docs/HUB.md, "Detail panel".
 - **Narrower Progress columns.** The date cell is two lines (its label above the date), and a destination cell can
   carry `sub`, a second, smaller figure under its `value` (for example likes under views); the date column is 84 px
   instead of 128 and each destination column 66 px instead of 84.
