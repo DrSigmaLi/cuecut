@@ -137,6 +137,12 @@
   .drawer img { border-radius: 4px; border: 1px solid var(--line); max-width: 140px; margin: 4px 6px 0 0; }
   .hwho { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; margin-right: 6px; border: 1px solid var(--line); }
   .hwho.wait { background: var(--open); color: #000; border-color: var(--open); } .hwho.wip { color: var(--doing); }
+  /* settings: tabs, features, language; kept in this browser */
+  .settings { width: min(420px, 100vw); z-index: 12; }
+  .settings label.opt { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .settings label.opt input { margin-top: 3px; }
+  .settings label.opt small { display: block; color: var(--muted); font-size: 12px; }
+  body.nodetails .ep { cursor: default; } body.nodetails .ep:hover { color: inherit; }
   .reader { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; }
   .reader .rbar { display: flex; gap: 12px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
   .reader .md { flex: 1; overflow: auto; padding: 16px 24px 60px; max-width: 960px; width: 100%; margin: 0 auto; line-height: 1.7; }
@@ -156,10 +162,11 @@
   <div class="title"><span class="dot" id="live"></span><strong id="htitle">CueCut hub</strong></div>
   <nav class="htabs" id="tabs"></nav>
   <input id="search" type="search" autocomplete="off">
-  <div class="bar-right"><button id="langbtn" class="ghost"></button></div>
+  <div class="bar-right"><button id="langbtn" class="ghost"></button><button id="setbtn" class="ghost" title="Settings">⚙</button></div>
 </header>
 <main><div class="wrap" id="view"></div></main>
 <aside class="drawer" id="drawer" hidden></aside>
+<aside class="drawer settings" id="settings" hidden></aside>
 <div class="reader" id="reader" hidden></div>
 <script type="module">
 import {lang, toggleLang} from '/_desk/i18n.js';
@@ -173,7 +180,13 @@ const L = {
        legend: [['wait', 'your move'], ['wip', 'in progress'], ['done', 'done'], ['', 'not started']], auto: 'automatic (clear)',
        noteph: 'note', refresh: 'every 5 s', item: 'Open details', number: 'No.', title: 'Project', when: 'Date',
        wd: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], read: 'read failed: {e}', oldServer: 'This server does not answer this tab.',
-       rounds: 'Review rounds'},
+       rounds: 'Review rounds', published: 'published', settings: 'Settings', language: 'Language', langAuto: 'Server default ({x})',
+       tabsShown: 'Tabs', features: 'Features', reset: 'Reset to defaults', keepOne: 'At least one tab stays.',
+       prefsNote: 'Kept in this browser only.',
+       f_refresh: ['Refresh automatically', 'every 5–20 s'], f_newtab: ['Open links in a new tab', ''],
+       f_details: ['Click a project to open its details', ''], f_edit: ['Allow changes', 'save, mark, queue and page controls; off = read only'],
+       f_badge: ['Count on the Tasks tab', ''], f_figures: ['Figures in Progress', 'views and other numbers; off = status only'],
+       f_legend: ['Colour legend', '']},
   zh: {tasks: '任务', progress: '进度', pages: '审阅页', resources: '硬件资源', search: '筛选', todo: '待办',
        doing: '进行中', done: '已完成', all: '全部', lists: '列表', open: '打开', stop: '停止', save: '保存', clear: '清除',
        mark: '标记', back: '← 返回', close: '关闭（Esc）', loading: '读取中…', none: '这里没有内容。', nomatch: '没有匹配的内容。',
@@ -183,7 +196,12 @@ const L = {
        legend: [['wait', '轮到你'], ['wip', '处理中'], ['done', '已完成'], ['', '未开始']], auto: '自动（清除标记）',
        noteph: '备注', refresh: '每 5 秒刷新', item: '打开详情', number: '编号', title: '项目', when: '日期',
        wd: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'], read: '读取失败：{e}', oldServer: '这个服务器不提供这一页。',
-       rounds: '审阅轮次'},
+       rounds: '审阅轮次', published: '已发布', settings: '设置', language: '语言', langAuto: '跟随服务器（{x}）',
+       tabsShown: '显示的页', features: '功能', reset: '恢复默认', keepOne: '至少保留一页。', prefsNote: '只保存在这个浏览器里。',
+       f_refresh: ['自动刷新', '每 5–20 秒重新读取'], f_newtab: ['链接在新标签页打开', ''],
+       f_details: ['点项目打开详情栏', ''], f_edit: ['允许修改', '保存、标记、队列和页面控制；关掉就是只读'],
+       f_badge: ['任务标签上显示待办数', ''], f_figures: ['进度表显示数字', '播放量等；关掉只显示状态'],
+       f_legend: ['显示颜色图例', '']},
 };
 /* a server may rename any interface word through manifest.labels ({key: text or {en, zh}}) */
 const t = (k, v = {}) => {
@@ -198,6 +216,20 @@ const esc = (s) => String(tx(s) ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;',
 const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 const recall = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const D = {manifest: null, tasks: null, progress: null, pages: null, resources: null, item: null, itemId: null, saved: 0};
+/* settings (kept per browser): which tabs show, which features are on. A server's manifest.defaults
+   ({hidden_tabs: [..], features: {key: bool}}) applies until the viewer changes one. */
+const FEATS = ['refresh', 'newtab', 'details', 'edit', 'badge', 'figures', 'legend'];
+let FEAT = Object.fromEntries(FEATS.map((k) => [k, true])), HIDDEN = [];
+function loadPrefs() {
+  const d = (D.manifest && D.manifest.defaults) || {};
+  let f = null, h = null;
+  try { f = JSON.parse(localStorage.getItem('cuecut-hub-features')); } catch { /* none or blocked */ }
+  try { h = JSON.parse(localStorage.getItem('cuecut-hub-hidden')); } catch { /* none or blocked */ }
+  FEAT = Object.fromEntries(FEATS.map((k) => [k, f && k in f ? !!f[k] : d.features && k in d.features ? !!d.features[k] : true]));
+  HIDDEN = Array.isArray(h) ? h : Array.isArray(d.hidden_tabs) ? d.hidden_tabs : [];
+  document.body.classList.toggle('nodetails', !FEAT.details);
+}
+const tgt = () => FEAT.newtab ? ' ${tgt()}' : '';
 let tab = recall('cuecut-hub-tab', 'tasks');
 const sub = {tasks: recall('cuecut-hub-sub-tasks', 'todo'), progress: recall('cuecut-hub-sub-progress', ''), pages: recall('cuecut-hub-sub-pages', 'all')};
 const q = () => $('search').value.trim().toLowerCase();
@@ -218,7 +250,7 @@ function whenHtml(w) {
   if (w.date) { const [y, m, d] = w.date.split('-').map(Number); txt = `${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')} ${t('wd')[new Date(y, m - 1, d).getDay()]}`; }
   return `<span class="when ${esc(w.tone || '')}" title="${esc(w.tip || w.date || '')}">${w.label ? `<small>${esc(w.label)}</small> ` : ''}${txt}</span>`;
 }
-const openBtn = (url, primary = true) => url ? `<a class="btn${primary ? ' primary' : ''}" href="${esc(url)}" target="_blank" rel="noopener">${t('open')}</a>` : '';
+const openBtn = (url, primary = true) => url ? `<a class="btn${primary ? ' primary' : ''}" href="${esc(url)}" ${tgt()}>${t('open')}</a>` : '';
 function chips(view, items, counts) {
   return `<div class="chips">${items.map(([k, label]) => `<button class="${sub[view] === k ? 'on' : ''}" data-sub="${esc(view)}:${esc(k)}">${esc(label)}${counts[k] != null ? `<b>${counts[k]}</b>` : ''}</button>`).join(' ')}</div>`;
 }
@@ -249,7 +281,7 @@ function renderTasks(el) {
 }
 function taskRow(x) {
   const label = x.item ? `<span class="ep" data-item="${esc(x.item)}" title="${t('item')}">${esc(x.label)}</span>` : esc(x.label);
-  const acts = (x.actions || []).map((a) => `<button data-act='${esc(JSON.stringify({action: a.action, item: x.item, target: a.target ?? x.id, value: a.value, confirm: a.confirm}))}'>${esc(a.label)}</button>`).join('');
+  const acts = !FEAT.edit ? '' : (x.actions || []).map((a) => `<button data-act='${esc(JSON.stringify({action: a.action, item: x.item, target: a.target ?? x.id, value: a.value, confirm: a.confirm}))}'>${esc(a.label)}</button>`).join('');
   return `<div class="task"><div class="who">${label}<small>${x.sub ? esc(x.sub) : '&nbsp;'}</small></div>
     <div class="what">${esc(x.text)}${x.ref ? ` <span class="ref">${esc(x.ref)}</span>` : ''}</div>
     <div class="act">${x.when ? whenHtml(x.when) : ''}${acts}${openBtn(x.open, sub.tasks === 'todo')}</div></div>`;
@@ -264,7 +296,7 @@ function renderProgress(el) {
   if (!subs.some(([k]) => k === sub.progress)) sub.progress = F.length ? F[0].key : '';
   const counts = {'': rows.length, lists: (P.lists || []).length};
   for (const f of F) counts[f.key] = rows.filter((r) => (r.filters || []).includes(f.key)).length;
-  const legend = `<span class="hleg hn">${t('legend').map(([k, v]) => `<span class="hp${tone(k)}">${esc(v)}</span>`).join('')}${statusNote(P)}</span>`;
+  const legend = !FEAT.legend ? statusNote(P) : `<span class="hleg hn">${t('legend').map(([k, v]) => `<span class="hp${tone(k)}">${esc(v)}</span>`).join('')}${statusNote(P)}</span>`;
   const errs = (P.errors || []).map((e) => `<div class="hn t-bad">${esc(e)}</div>`).join('');
   const head = `<div class="toolbar">${chips('progress', subs, counts)}<span class="sp"></span>${legend}</div>${errs}`;
   if (sub.progress === 'lists') return renderLists(el, head);
@@ -277,12 +309,12 @@ function renderProgress(el) {
     if (!c) return '';
     const cls = {done: 'done', wait: 'wait', wip: 'wip', bad: 'bad'}[c.state] || '', text = c.short || (c.state === 'todo' ? '—' : c.state === 'skip' ? '·' : c.state);
     const tip = esc(c.detail || '');
-    return c.open ? `<a class="hp ${cls}" href="${esc(c.open)}" target="_blank" rel="noopener" title="${tip}">${esc(text)}</a>` : `<span class="hp ${cls}" title="${tip}">${esc(text)}</span>`;
+    return c.open ? `<a class="hp ${cls}" href="${esc(c.open)}" ${tgt()} title="${tip}">${esc(text)}</a>` : `<span class="hp ${cls}" title="${tip}">${esc(text)}</span>`;
   };
   const route = (r) => {
     if (!r || (r.value == null && !r.label)) return '<span class="hn">—</span>';
-    const inner = r.value != null ? `<span class="val">${esc(r.value)}</span>` : `<span class="hp${tone(r.tone)}">${esc(r.label)}</span>`;
-    return r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(r.tip || '')}">${inner}</a>` : `<span title="${esc(r.tip || '')}">${inner}</span>`;
+    const inner = r.value != null && !FEAT.figures ? `<span class="hp done">${t('published')}</span>` : r.value != null ? `<span class="val">${esc(r.value)}</span>` : `<span class="hp${tone(r.tone)}">${esc(r.label)}</span>`;
+    return r.url ? `<a href="${esc(r.url)}" ${tgt()} title="${esc(r.tip || '')}">${inner}</a>` : `<span title="${esc(r.tip || '')}">${inner}</span>`;
   };
   const num = (n) => n ? `<span class="ep" title="${esc(n.tip || '')}">${n.tone === 'muted' ? `<span class="muted">${esc(n.text)}</span>` : n.tone ? `<b class="t-${esc(n.tone)}">${esc(n.text)}</b>` : `<b>${esc(n.text)}</b>`}</span>` : '<span class="hn">—</span>';
   el.innerHTML = head + `<div class="tablewrap"><table class="prog"><colgroup><col style="width:92px"><col><col style="width:128px">${cols.map(() => '<col style="width:84px">').join('')}${routes.map(() => '<col style="width:84px">').join('')}</colgroup>
@@ -319,7 +351,7 @@ function renderPages(el) {
     return `<div class="prow"><div class="mode">${esc(p.title)} ${(p.chips || []).map(pill).join(' ')}</div>
       <div class="label" title="${esc(p.label || '')}">${esc(p.label || '—')}</div><div class="at">${esc(String(p.when || '').replace('T', ' ').slice(5, 16))}</div>
       <div><span class="st ${esc(s)}"><i></i>${t(s)}</span>${(p.lines || []).map(lineHtml).join('')}</div>
-      <div class="act">${openBtn(p.open)}${p.stoppable !== false ? `<button ${s === 'running' || s === 'starting' ? '' : 'disabled'} data-stop="${esc(p.key)}">${t('stop')}</button>` : ''}</div></div>`;
+      <div class="act">${openBtn(p.open)}${FEAT.edit && p.stoppable !== false ? `<button ${s === 'running' || s === 'starting' ? '' : 'disabled'} data-stop="${esc(p.key)}">${t('stop')}</button>` : ''}</div></div>`;
   }).join('')}</section>`).join('');
 }
 
@@ -330,8 +362,8 @@ function meter(m) {
 }
 function actAttr(a) { return esc(JSON.stringify({action: a.action, target: a.target, value: a.value, confirm: a.confirm})); }
 function resItem(x) {
-  const sel = x.select ? `<select class="f" data-sel='${actAttr(x.select)}'>${(x.select.options || []).map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(x.select.value) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : '';
-  const btns = (x.buttons || []).map((b) => `<button data-act='${actAttr(b)}'>${esc(b.label)}</button>`).join(' ');
+  const sel = FEAT.edit && x.select ? `<select class="f" data-sel='${actAttr(x.select)}'>${(x.select.options || []).map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(x.select.value) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : '';
+  const btns = (FEAT.edit ? x.buttons || [] : []).map((b) => `<button data-act='${actAttr(b)}'>${esc(b.label)}</button>`).join(' ');
   return `<li><span class="n">${pill(x.pill)} ${esc(x.label)}${(x.subs || []).map(lineHtml).join('')}${sel || btns ? `<div class="line">${sel} ${btns}</div>` : ''}</span><span class="m">${esc(x.right || '')}</span></li>`;
 }
 function renderResources(el) {
@@ -339,7 +371,7 @@ function renderResources(el) {
   if (!R || !R.cards) { el.innerHTML = `<div class="empty">${t(R ? 'oldServer' : 'loading')}</div>`; return; }
   el.innerHTML = `<div class="toolbar"><span class="hn">${t('refresh')}${R.note ? ' · ' + esc(R.note) : ''}</span></div><div class="grid">${R.cards.map((c) => `<section class="card"><h3>${esc(c.title)}<small>${esc(c.sub || '')}</small>${c.age ? `<span class="right hn${c.stale ? ' t-wait' : ''}">${esc(c.age)}</span>` : ''}</h3>
     ${c.note ? `<div class="kv hn t-${esc(c.note_tone || 'muted')}">${esc(c.note)}</div>` : ''}
-    ${(c.meters || []).length || (c.inputs || []).length ? `<div class="kv">${(c.meters || []).map(meter).join('')}${(c.inputs || []).map((i) => `<div class="line"><span>${esc(i.label || '')}</span><input class="f ${esc(i.kind || '')}" value="${esc(i.value ?? '')}" data-input='${actAttr(i)}'>${i.after ? `<span class="hn">${esc(i.after)}</span>` : ''}</div>`).join('')}</div>` : ''}
+    ${(c.meters || []).length || (c.inputs || []).length ? `<div class="kv">${(c.meters || []).map(meter).join('')}${(c.inputs || []).map((i) => `<div class="line"><span>${esc(i.label || '')}</span>${FEAT.edit ? `<input class="f ${esc(i.kind || '')}" value="${esc(i.value ?? '')}" data-input='${actAttr(i)}'>` : `<b>${esc(i.value ?? '')}</b>`}${i.after ? `<span class="hn">${esc(i.after)}</span>` : ''}</div>`).join('')}</div>` : ''}
     ${(c.sections || []).length ? `<ul class="jobs">${c.sections.map((s) => `<li class="head"><span>${esc(s.title)}</span><span></span></li>${(s.items || []).map(resItem).join('') || `<li><span class="n hn">${esc(s.empty || t('none'))}</span><span class="m"></span></li>`}`).join('')}</ul>` : ''}
   </section>`).join('')}</div>`;
 }
@@ -363,20 +395,20 @@ function drawItem() {
   const sec = (s) => {
     const h = s.title ? `<h4>${esc(s.title)}</h4>` : '';
     if (s.type === 'fields') return h + (s.fields || []).map((f) => {
-      const e = f.edit;
+      const e = FEAT.edit ? f.edit : null;
       let ctl = '';
       if (e) {
         const input = e.kind === 'select' ? `<select class="f">${(e.options || []).map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(e.value) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
           : `<input class="f${e.kind === 'number' ? ' num' : ''}" type="${e.kind === 'number' ? 'number' : 'text'}" value="${esc(e.value ?? '')}" placeholder="${esc(e.placeholder || '')}">`;
         ctl = `${input}<button data-field='${esc(JSON.stringify({action: e.action, kind: e.kind, confirm: e.confirm}))}'>${t('save')}</button>${e.clear ? `<button data-field='${esc(JSON.stringify({action: e.action, clear: true, confirm: e.clear_confirm}))}'>${t('clear')}</button>` : ''}`;
       }
-      return `<div class="line"><span>${esc(f.label)}</span>${e ? ctl : `<b class="t-${esc(f.tone || '')}">${esc(f.value ?? '')}</b>`}${f.note ? `<span class="hn">${esc(f.note)}</span>` : ''}<span class="msg"></span></div>`;
+      return `<div class="line"><span>${esc(f.label)}</span>${e ? ctl : `<b class="t-${esc(f.tone || '')}">${esc(f.value ?? (f.edit ? (f.edit.kind === 'select' ? ((f.edit.options || []).find(([v]) => String(v) === String(f.edit.value)) || [, f.edit.value])[1] : f.edit.value) : ''))}</b>`}${f.note ? `<span class="hn">${esc(f.note)}</span>` : ''}<span class="msg"></span></div>`;
     }).join('');
     if (s.type === 'links') return h + (s.links || []).map((l) => `<div class="line">${openBtn(l.url, false)}<span>${esc(l.label)}</span><span class="hn">${esc(l.note || '')}</span></div>`).join('');
     if (s.type === 'steps') return h + ((s.items || []).map((x) => `<div class="det" style="font-size:13px;color:var(--text)"><span class="hwho ${esc(x.tone || '')}">${esc(x.who)}</span>${esc(x.text)} <span class="hn">${esc(x.ref || '')}</span></div>`).join('') || `<div class="det">${t('none')}</div>`);
-    if (s.type === 'cards') return h + (s.cards || []).map((c) => `<div class="box"><div class="hd"><b>${esc(c.title)}</b>${pill(c.pill)}</div>${(c.lines || []).map((l) => `<div class="det t-${esc(l.tone || 'muted')}">${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.text)} ↗</a>` : esc(l.text)}</div>`).join('')}${(c.images || []).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt=""></a>`).join('')}${(c.details || []).map((x) => `<details><summary>${esc(x.title)}</summary>${(x.lines || []).map((l) => `<div class="det">${esc(l.text ?? l)}</div>`).join('')}</details>`).join('')}</div>`).join('');
+    if (s.type === 'cards') return h + (s.cards || []).map((c) => `<div class="box"><div class="hd"><b>${esc(c.title)}</b>${pill(c.pill)}</div>${(c.lines || []).map((l) => `<div class="det t-${esc(l.tone || 'muted')}">${l.url ? `<a href="${esc(l.url)}" ${tgt()}>${esc(l.text)} ↗</a>` : esc(l.text)}</div>`).join('')}${(c.images || []).map((u) => `<a href="${esc(u)}" ${tgt()}><img src="${esc(u)}" alt=""></a>`).join('')}${(c.details || []).map((x) => `<details><summary>${esc(x.title)}</summary>${(x.lines || []).map((l) => `<div class="det">${esc(l.text ?? l)}</div>`).join('')}</details>`).join('')}</div>`).join('');
     if (s.type === 'stages') return h + (s.stages || []).map((g, i) => `<div class="box" data-stage="${esc(g.key)}" data-sact="${esc(s.edit?.action || '')}">
-      <div class="hd"><b>${i + 1}. ${esc(g.label)}</b><span class="hp${tone({done: 'done', wait: 'wait', wip: 'wip', bad: 'bad'}[g.state])}">${esc(g.state_label || g.state)}</span>${s.edit ? `<button data-toggle>${t('mark')}</button>` : ''}</div>
+      <div class="hd"><b>${i + 1}. ${esc(g.label)}</b><span class="hp${tone({done: 'done', wait: 'wait', wip: 'wip', bad: 'bad'}[g.state])}">${esc(g.state_label || g.state)}</span>${s.edit && FEAT.edit ? `<button data-toggle>${t('mark')}</button>` : ''}</div>
       <div class="det">${esc(g.detail || '—')}</div>${g.note ? `<div class="ovn">${esc(g.note)}</div>` : ''}
       ${s.edit ? `<div class="ed"><select class="f">${[['', t('auto')], ...(s.edit.options || [])].map(([v, l]) => `<option value="${esc(v)}" ${g.marked && String(v) === String(g.state) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><input class="f" type="text" placeholder="${t('noteph')}" value="${esc(g.marked_note || '')}"><button class="primary" data-stagesave>${t('save')}</button></div>` : ''}<div class="msg"></div></div>`).join('');
     if (s.type === 'docs') return h + (s.docs || []).map((x) => `<div class="hdoc" data-doc="${esc(x.name)}"><span class="k">${esc(x.kind || '')}</span><span class="n" title="${esc(x.name)}">${esc(x.name)}</span><span class="t">${esc(ago(x.mtime))}</span>${x.heading ? `<span class="h">${esc(x.heading)}</span>` : ''}</div>`).join('');
@@ -407,7 +439,7 @@ async function openDoc(name) {
 }
 /* a small Markdown subset; everything is escaped first */
 function md(src) {
-  const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, x, u) => /^https?:/.test(u) ? `<a href="${u}" target="_blank" rel="noopener">${x}</a>` : `${x} <code>${u}</code>`);
+  const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, x, u) => /^https?:/.test(u) ? `<a href="${u}" ${tgt()}>${x}</a>` : `${x} <code>${u}</code>`);
   const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
   const Ls = src.replace(/\r/g, '').split('\n'); let out = '', i = 0;
   while (i < Ls.length) {
@@ -428,7 +460,7 @@ document.addEventListener('click', (ev) => {
   const e = ev.target.closest('[data-sub],[data-item],[data-act],[data-stop],[data-close],[data-rclose],[data-doc],[data-toggle],[data-stagesave],[data-field]');
   if (!e) return;
   if (e.dataset.sub) { const [view, k] = e.dataset.sub.split(/:(.*)/s); sub[view] = k; remember('cuecut-hub-sub-' + view, k); return render(); }
-  if (e.dataset.item) return openItem(e.dataset.item);
+  if (e.dataset.item) return FEAT.details ? openItem(e.dataset.item) : undefined;
   if (e.dataset.act) return doAction(JSON.parse(e.dataset.act), null, e);
   if (e.dataset.stop) return post('/hub/api/stop', {key: e.dataset.stop}).catch((x) => alert(x.message)).then(loadPages);
   if (e.hasAttribute('data-close')) return closeItem();
@@ -451,7 +483,7 @@ document.addEventListener('change', (ev) => {
   if (e.dataset.sel) { const a = JSON.parse(e.dataset.sel); a.value = e.value; doAction(a, null, e); }
   if (e.dataset.input) { const a = JSON.parse(e.dataset.input); a.value = e.value.trim(); doAction(a, null, e); }
 });
-document.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape') return; if (!$('reader').hidden) $('reader').hidden = true; else if (!$('drawer').hidden) closeItem(); });
+document.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape') return; if (!$('reader').hidden) $('reader').hidden = true; else if (!$('settings').hidden) $('settings').hidden = true; else if (!$('drawer').hidden) closeItem(); });
 
 /* ------------------------------------------------------------------ loading and switching */
 const TABS = ['tasks', 'progress', 'pages', 'resources'];
@@ -461,11 +493,12 @@ function drawTabs() {
   const extra = (D.manifest && D.manifest.extra_tabs) || [];
   const wanted = (D.manifest && D.manifest.tabs) || TABS;
   const T = D.tasks && D.tasks.buckets ? (D.tasks.buckets.todo || []).filter((x) => (D.tasks.urgent || []).includes(x.group)).length : 0;
-  $('tabs').innerHTML = TABS.filter((k) => wanted.includes(k)).map((k) => `<button data-tab="${k}" ${shown(k) || D[k] === null ? '' : 'hidden'} class="${tab === k ? 'on' : ''}">${t(k)}${k === 'tasks' && T ? ` <span class="count">${T}</span>` : ''}</button>`).join('')
-    + extra.map((x) => `<button data-tab="x:${esc(x.key)}" class="${tab === 'x:' + x.key ? 'on' : ''}">${esc(x.label)}</button>`).join('');
+  $('tabs').innerHTML = TABS.filter((k) => wanted.includes(k) && !HIDDEN.includes(k)).map((k) => `<button data-tab="${k}" ${shown(k) || D[k] === null ? '' : 'hidden'} class="${tab === k ? 'on' : ''}">${t(k)}${k === 'tasks' && T && FEAT.badge ? ` <span class="count">${T}</span>` : ''}</button>`).join('')
+    + extra.filter((x) => !HIDDEN.includes('x:' + x.key)).map((x) => `<button data-tab="x:${esc(x.key)}" class="${tab === 'x:' + x.key ? 'on' : ''}">${esc(x.label)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => setTab(b.dataset.tab));
 }
 function render() {
+  if (HIDDEN.includes(tab)) { const first = [...TABS, ...((D.manifest && D.manifest.extra_tabs) || []).map((x) => 'x:' + x.key)].find((k) => !HIDDEN.includes(k)); if (first) tab = first; }
   drawTabs();
   $('search').placeholder = t('search');
   $('langbtn').textContent = lang() === 'en' ? '中文' : 'English';
@@ -487,8 +520,10 @@ async function loadPages() { D.pages = (await get('/hub/api/pages')) || {}; if (
 async function loadResources() { D.resources = (await get('/hub/api/resources')) || {}; if (tab === 'resources') soft(); }
 async function start() {
   D.manifest = (await get('/hub/api/manifest')) || {};
-  /* the server's default language, until the viewer picks one with the language button */
-  if (D.manifest.lang && D.manifest.lang !== lang() && recall('cuecut-lang', null) === null) toggleLang();
+  loadPrefs();
+  /* the server's default language, until the viewer picks one (language button or settings); following the server
+     stores nothing, so a later change of the server's default still applies */
+  if (recall('cuecut-lang', null) === null) applyLang('auto');
   if (D.manifest.title) { $('htitle').textContent = D.manifest.title; document.title = D.manifest.title; }
   if (!TABS.includes(tab) && !tab.startsWith('x:')) tab = 'tasks';
   render();
@@ -497,12 +532,65 @@ async function start() {
   render();
 }
 $('search').addEventListener('input', render);
-$('langbtn').onclick = () => { toggleLang(); render(); if (D.item) drawItem(); };
+$('langbtn').onclick = () => { toggleLang(); redrawAll(); };
+$('setbtn').onclick = () => { const s = $('settings'); s.hidden = !s.hidden; if (!s.hidden) drawSettings(); };
+
+/* ------------------------------------------------------------------ settings */
+function redrawAll() { render(); if (D.item) drawItem(); if (!$('settings').hidden) drawSettings(); }
+function applyLang(v) {
+  const want = v === 'auto' ? (D.manifest && D.manifest.lang) || 'en' : v;
+  if (lang() !== want) toggleLang();  // toggleLang stores the choice
+  if (v === 'auto') { try { localStorage.removeItem('cuecut-lang'); } catch { /* storage blocked */ } }
+}
+function savePrefs() {
+  remember('cuecut-hub-features', JSON.stringify(FEAT));
+  remember('cuecut-hub-hidden', JSON.stringify(HIDDEN));
+  document.body.classList.toggle('nodetails', !FEAT.details);
+}
+function allTabs() {
+  const wanted = (D.manifest && D.manifest.tabs) || TABS;
+  return [...TABS.filter((k) => wanted.includes(k) && (shown(k) || D[k] === null)).map((k) => [k, t(k)]),
+          ...((D.manifest && D.manifest.extra_tabs) || []).map((x) => ['x:' + x.key, tx(x.label)])];
+}
+function drawSettings() {
+  const cur = recall('cuecut-lang', null) === null ? 'auto' : lang();
+  const auto = t('langAuto', {x: (D.manifest && D.manifest.lang) === 'zh' ? '中文' : 'English'});
+  const radio = (v, label) => `<label class="opt"><input type="radio" name="lang" value="${v}" ${cur === v ? 'checked' : ''}><span>${esc(label)}</span></label>`;
+  const box = (name, key, on, label, sub) => `<label class="opt"><input type="checkbox" data-${name}="${esc(key)}" ${on ? 'checked' : ''}><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
+  $('settings').innerHTML = `<div class="dhead"><div style="flex:1"><h2>${t('settings')}</h2><div class="sub">${t('prefsNote')}</div></div><button data-sclose>✕</button></div>
+    <div class="dbody">
+      <h4>${t('language')}</h4>${radio('auto', auto)}${radio('zh', '中文')}${radio('en', 'English')}
+      <h4>${t('tabsShown')}</h4>${allTabs().map(([k, label]) => box('tab', k, !HIDDEN.includes(k), label, '')).join('')}<div class="msg" id="tabmsg"></div>
+      <h4>${t('features')}</h4>${FEATS.map((k) => { const [label, sub] = t('f_' + k); return box('feat', k, FEAT[k], label, sub); }).join('')}
+      <div class="line" style="margin-top:14px"><button data-sreset>${t('reset')}</button></div>
+    </div>`;
+}
+$('settings').addEventListener('change', (ev) => {
+  const e = ev.target;
+  if (e.name === 'lang') { applyLang(e.value); return redrawAll(); }
+  if (e.dataset.feat) { FEAT[e.dataset.feat] = e.checked; savePrefs(); return redrawAll(); }
+  if (e.dataset.tab) {
+    const k = e.dataset.tab;
+    const visible = allTabs().filter(([x]) => !HIDDEN.includes(x));
+    if (!e.checked && visible.length <= 1) { e.checked = true; $('tabmsg').textContent = t('keepOne'); return; }
+    HIDDEN = e.checked ? HIDDEN.filter((x) => x !== k) : [...HIDDEN, k];
+    savePrefs();
+    if (HIDDEN.includes(tab)) setTab(allTabs().find(([x]) => !HIDDEN.includes(x))[0]);
+    redrawAll();
+  }
+});
+$('settings').addEventListener('click', (ev) => {
+  if (ev.target.closest('[data-sclose]')) $('settings').hidden = true;
+  if (ev.target.closest('[data-sreset]')) {
+    for (const k of ['cuecut-hub-features', 'cuecut-hub-hidden']) { try { localStorage.removeItem(k); } catch { /* blocked */ } }
+    loadPrefs(); applyLang('auto'); redrawAll();
+  }
+});
 start();
-setInterval(() => { if (!document.hidden) loadPages(); }, 5000);
-setInterval(() => { if (!document.hidden) loadSlow(); }, 20000);
+setInterval(() => { if (!document.hidden && FEAT.refresh) loadPages(); }, 5000);
+setInterval(() => { if (!document.hidden && FEAT.refresh) loadSlow(); }, 20000);
 setInterval(() => { if (!document.hidden && D.saved) loadSlow(); }, 5000);
-setInterval(() => { if (!document.hidden && tab === 'resources') loadResources(); }, 5000);
+setInterval(() => { if (!document.hidden && FEAT.refresh && tab === 'resources') loadResources(); }, 5000);
 </script>
 </body>
 </html>
