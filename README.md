@@ -275,8 +275,11 @@ CueCut defines the round and leaves the agent to you. The contract is
 | Esc | close the note bar, clear the selection |
 | on the timeline | Shift+drag selects a range (the note bar opens on it); wheel zooms, Shift+wheel pans, double-click resets |
 
-The note bar sits under the timeline. Playback pauses while it is open; moving the playhead again before Enter
-moves the note's time and keeps the text; playing again closes a bar left empty.
+The note bar sits under the timeline. Playback pauses while it is open and the cursor is in it, so typing writes the
+note at once; while the bar is still empty, Space and ← → keep playing and stepping (the note's time follows), and
+once something is typed they edit the text. Moving the playhead again before Enter moves the note's time and keeps
+the text; playing again closes a bar left empty. Hovering over the timeline shows the time, the line, and that
+line's speech rate against the cut's median.
 
 ## Other devices
 

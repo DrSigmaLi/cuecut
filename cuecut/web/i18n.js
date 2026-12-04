@@ -17,7 +17,7 @@ const STR = {
     help: 'Keys', helpBody: [
       ['Space', 'play / pause'], ['N', 'note at the playhead (or on the selection)'], ['← →', '1 s  (Shift: 5 s)'],
       ['[  ]', 'previous / next line'], ['L', 'loop the current line or the selection'], ['/', 'search'],
-      ['Esc', 'close / clear selection'], ['Click or drag on the timeline', 'move the playhead and open the note bar there (Note on seek)'],
+      ['Esc', 'close / clear selection'], ['Click or drag on the timeline', 'move the playhead and open the note bar there (Note on seek); type to write the note, while it is empty Space and ← → still play and step'],
       ['Shift + drag', 'select a range (the note bar opens on it)'], ['Enter', 'add the note  (Shift+Enter: new line)'],
     ],
     lang: '中文', paused: 'Paused: the window lost focus', error: 'Error', suggestLabel: 'suggest', from: 'from',
@@ -49,7 +49,7 @@ const STR = {
     help: '快捷键', helpBody: [
       ['空格', '播放 / 暂停'], ['N', '在播放位置（或选区）添加标注'], ['← →', '1 秒（Shift：5 秒）'],
       ['[  ]', '上一句 / 下一句'], ['L', '循环当前句或选区'], ['/', '搜索'],
-      ['Esc', '关闭 / 清除选区'], ['在时间轴上点击或拖动', '移动播放位置，并在那里打开标注栏（拖动后标注）'],
+      ['Esc', '关闭 / 清除选区'], ['在时间轴上点击或拖动', '移动播放位置，并在那里打开标注栏（拖动后标注）；直接打字即写标注，标注栏为空时空格和 ← → 仍控制播放'],
       ['Shift + 拖动', '选择区间（标注栏标注这个区间）'], ['Enter', '确认标注（Shift+Enter 换行）'],
     ],
     lang: 'English', paused: '窗口失去焦点，已暂停', error: '错误', suggestLabel: '改为', from: '原文',

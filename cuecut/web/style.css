@@ -16,13 +16,15 @@ button.primary { background: var(--accent); color: var(--accent-ink); border-col
 button.toggle.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .muted { color: var(--muted); }
 
-.bar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.bar .title { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 1 1 auto; overflow: hidden; white-space: nowrap; }
-.bar .title strong { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 3em; }
+/* the title bar sits at the top of the side panel: title on its own line, search and buttons under it */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.bar .title { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1 1 100%; overflow: hidden; }
+.bar .title strong { flex: 0 1 auto; min-width: 3em; overflow-wrap: anywhere; }
+.bar .title .dot { align-self: auto; margin-top: .45em; }
 .bar .title .muted { overflow: hidden; text-overflow: ellipsis; flex: 0 2 auto; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--checked); align-self: center; flex: none; }
 .dot.err { background: var(--danger); }
-#search { flex: 0 1 300px; min-width: 120px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
+#search { flex: 1 1 120px; min-width: 100px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
 .bar-right { display: flex; gap: 8px; align-items: center; flex: none; white-space: nowrap; }
 .pace-chip { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
@@ -35,10 +37,10 @@ button.toggle.on { background: var(--accent); color: var(--accent-ink); border-c
 .prompter .prev, .prompter .next { color: var(--muted); font-size: 15px; }
 .prompter .cur { font-size: 22px; font-weight: 500; }
 .prompter > div { text-align: center; min-height: 1.4em; }
-.subtitle { min-height: 1.6em; text-align: center; font-size: 17px; }
-.player.audio + .subtitle { display: none; }
+/* the current line, on the transport row to the right of the buttons */
+.subtitle { flex: 1 1 280px; min-width: 0; text-align: center; font-size: 15px; line-height: 1.4; }
+.stage:has(.player.audio) .subtitle, .stage:has(.player.text) .subtitle { display: none; }
 .player.text { background: var(--panel); align-items: flex-start; justify-content: center; overflow: auto; }
-.player.text + .subtitle { display: none; }
 .doc { width: 100%; max-width: 46em; padding: 18px 22px 40px; font-size: 17px; line-height: 1.75; }
 .doc h4 { margin: 22px 0 6px 46px; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .04em; }
 .dline { display: flex; gap: 12px; padding: 3px 8px; border-radius: 6px; cursor: pointer; border-left: 3px solid transparent; }
@@ -46,13 +48,13 @@ button.toggle.on { background: var(--accent); color: var(--accent-ink); border-c
 .dline .n { flex: none; width: 2.4em; text-align: right; color: var(--muted); font-size: 12px; line-height: 2.5; font-variant-numeric: tabular-nums; }
 .dline.here { background: var(--sel); border-left-color: var(--accent); }
 .dline.noted .n { color: var(--open); font-weight: 700; }
-.transport { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.transport { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
 .play { width: 40px; height: 32px; padding: 0; font-size: 14px; }
 .clock { font-variant-numeric: tabular-nums; }
 .speed { display: flex; gap: 6px; align-items: center; color: var(--muted); }
 .speed select { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; }
 .sel { color: var(--accent); font-variant-numeric: tabular-nums; }
-.timeline { position: relative; height: 132px; flex: none; background: var(--panel); border-radius: 8px; border: 1px solid var(--line); cursor: crosshair; user-select: none; }
+.timeline { position: relative; height: 82px; flex: none; background: var(--panel); border-radius: 8px; border: 1px solid var(--line); cursor: crosshair; user-select: none; overflow: hidden; }
 .timeline canvas { width: 100%; height: 100%; display: block; }
 .tip { position: absolute; top: 2px; pointer-events: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-size: 12px; display: none; white-space: nowrap; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
 
@@ -63,14 +65,12 @@ button.toggle.on { background: var(--accent); color: var(--accent-ink); border-c
 .count { background: var(--open); color: #000; border-radius: 9px; padding: 0 6px; font-size: 12px; }
 .count:empty { display: none; }
 /* the note bar: one row under the timeline; a click or drag on the timeline opens it at the playhead */
-.composer { flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; background: var(--panel2); border: 1px solid var(--accent); border-radius: 8px; }
+.composer { flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 6px 10px; background: var(--panel2); border: 1px solid var(--accent); border-radius: 8px; }
 .composer[hidden] { display: none; }
 .composer-at { flex: none; padding-top: 6px; font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.composer-fields { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.composer-fields textarea { flex: 2 1 260px; }
-.composer-fields input { flex: 1 1 200px; }
-.composer-cue { flex-basis: 100%; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.composer-cue:empty { display: none; }
+.composer-fields { flex: 1; min-width: 0; display: flex; gap: 6px; }
+.composer-fields textarea { flex: 2 1 0; min-width: 0; }
+.composer-fields input { flex: 1 1 0; min-width: 0; }
 .composer textarea, .composer input, .note textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; resize: none; }
 .composer textarea, .composer input { min-height: 32px; max-height: 140px; }
 .composer-actions { flex: none; display: flex; gap: 6px; }

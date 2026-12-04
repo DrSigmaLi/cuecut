@@ -7,19 +7,9 @@
 <link rel="stylesheet" href="/_desk/style.css">
 </head>
 <body>
-<header class="bar">
-  <div class="title"><span class="dot" id="live" title=""></span><strong id="title">CueCut</strong><span class="muted" id="medianame"></span></div>
-  <input id="search" type="search" autocomplete="off">
-  <div class="bar-right">
-    <span class="pace-chip" id="pacechip"></span>
-    <button id="langbtn" class="ghost"></button>
-    <button id="helpbtn" class="ghost" aria-label="keys">?</button>
-  </div>
-</header>
 <main class="desk">
   <section class="stage">
     <div class="player" id="player"></div>
-    <div class="subtitle" id="subtitle"></div>
     <div class="transport">
       <button id="playbtn" class="play" aria-label="play">▶</button>
       <span class="clock"><span id="now">0:00.0</span> / <span id="dur">0:00.0</span></span>
@@ -29,6 +19,7 @@
       <button id="loopbtn" class="ghost toggle" data-t="loop"></button>
       <button id="autonote" class="ghost toggle" data-t="autoNote"></button>
       <span class="sel" id="sel"></span>
+      <div class="subtitle" id="subtitle"></div>
     </div>
     <div class="timeline" id="timeline"><canvas id="tl"></canvas><div class="tip" id="tip"></div></div>
     <form class="composer" id="composer" hidden>
@@ -36,12 +27,20 @@
       <div class="composer-fields">
         <textarea id="note-text" rows="1"></textarea>
         <input id="note-suggest" type="text" autocomplete="off" hidden>
-        <div class="composer-cue muted" id="composer-cue"></div>
       </div>
       <div class="composer-actions"><button type="submit" class="primary" data-t="confirm"></button><button type="button" id="note-cancel" class="ghost" data-t="cancel"></button></div>
     </form>
   </section>
   <aside class="side">
+    <header class="bar">
+      <div class="title"><span class="dot" id="live" title=""></span><strong id="title">CueCut</strong><span class="muted" id="medianame"></span></div>
+      <input id="search" type="search" autocomplete="off">
+      <div class="bar-right">
+        <span class="pace-chip" id="pacechip"></span>
+        <button id="langbtn" class="ghost"></button>
+        <button id="helpbtn" class="ghost" aria-label="keys">?</button>
+      </div>
+    </header>
     <nav class="tabs" id="tabs">
       <button data-tab="notes" class="on"><span data-t="notes"></span> <span class="count" id="opencount"></span></button>
       <button data-tab="cues"><span data-t="cues"></span></button>

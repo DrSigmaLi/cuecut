@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.4 (2026-12-05)
+
+- **More room for the picture.** The title bar (title, search, pace, language, help) moved to the top of the side
+  panel; the current line sits on the transport row, right of the buttons; the timeline is 82 px instead of 132
+  (waveform and pace strip half as tall), and its hover tip adds the line's speech rate against the cut's median.
+  The note bar is one row: the note and the replacement text side by side, without the line quoted under them.
+- **Space and ← → work after a seek.** The note bar still opens with the cursor in it, so typing writes the note,
+  but while it is empty Space plays or pauses and ← → step (the note's time follows). Once text is typed they edit
+  it as before.
+- **No flicker at the right end of the timeline.** A long hover tip could stick out past the page, add a
+  horizontal scrollbar, shrink the player and remove the scrollbar again, over and over; the tip is now placed by
+  its real width and the timeline clips it.
+- **Approve asks once.** The round buttons give up focus before acting and ignore clicks while an action runs; a
+  confirm answered with Space used to leave its key-up on the focused button, which asked again.
+
 ## 0.2.3 (2026-12-05)
 
 - **Charts in the detail panel.** A `chart` section draws series over time (one line each, a point's value on hover,

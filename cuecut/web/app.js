@@ -285,6 +285,7 @@ function cueIndexBefore(s) {
 // ------------------------------------------------------------------------------------------------ notes ui
 // The note bar sits under the timeline. It opens on N, on Edit, and (unless "Note on seek" is off) when a click or
 // drag on the timeline ends: playback pauses there and the cursor is in the bar, so Enter adds the note at that time.
+// While the bar is empty, Space and Left/Right still play and step (see keys()).
 // Moving the playhead again while a new note is open moves the note's time and keeps what was typed.
 function openComposer(note = null, at = null) {
   const p = S.player;
@@ -298,7 +299,6 @@ function openComposer(note = null, at = null) {
   S.composing = {t: t0, t2: t1, cue: cue?.id || null, id: note?.id || null};
   $('composer').hidden = false;
   $('composer-at').textContent = t1 != null ? `${t('newRange')} ${fmt(t0)} – ${fmt(t1)}` : `${t('newNote')} ${fmt(t0)}`;
-  $('composer-cue').textContent = cue ? `“${cue.text}”` : '';
   const sg = $('note-suggest');
   if (!retarget) {
     $('note-text').value = note?.text || '';
@@ -476,7 +476,8 @@ function switchTab(name) {
 }
 
 // ------------------------------------------------------------------------------------------------ timeline
-const TL = {wave: [16, 84], cue: [88, 108], note: [112, 128]};
+// Rows of the timeline canvas, in CSS px; .timeline's height in style.css is the last row's end plus 3.
+const TL = {wave: [13, 47], cue: [50, 60], note: [63, 79]};
 function viewRange() {
   const d = S.player?.duration() || S.peaks?.duration || 0;
   if (!S.view || S.view[1] <= S.view[0] || S.view[1] > d + 1) S.view = [0, d];
@@ -551,6 +552,15 @@ function drawTimeline() {
   g.fillRect(Math.round(xOf(now, w)), 0, 1.5, h);
 }
 
+// The pace strip is thin, so its numbers are in the hover tip: this cue's rate against the cut's median.
+function paceOf(c) {
+  const r = S.rows[S.cues.indexOf(c)];
+  if (!r) return '';
+  const unit = S.lang === 'zh' ? t('unitZh') : t('unitEn');
+  if (r.skip) return `[${t('pace')} — ${unit}]`;
+  return `[${t('pace')} ${fmtRate(r.rate)} ${unit} · ${t('median')} ${fmtRate(S.stats?.median)}]`;
+}
+
 function timelineEvents() {
   const box = $('timeline'), tip = $('tip');
   let down = null;
@@ -567,8 +577,11 @@ function timelineEvents() {
     const p = pos(e), s = sOf(p.x, p.w);
     const n = noteNear(p.x, p.y, p.w), c = cueAt(s);
     tip.style.display = 'block';
-    tip.style.left = `${Math.min(p.x + 10, p.w - 160)}px`;
-    tip.textContent = n ? `${n.id}: ${n.text}` : `${fmt(s)}${c ? '  ' + c.text : ''}`;
+    tip.textContent = n ? `${n.id}: ${n.text}` : `${fmt(s)}${c ? `  ${paceOf(c)}  ${c.text}` : ''}`;
+    // Place after the text is set, from the tip's real width: a tip that sticks out past
+    // the page's right edge adds a horizontal scrollbar, which shrinks the player, which
+    // moves the pointer, which removes the scrollbar again -- a flicker loop.
+    tip.style.left = `${Math.max(0, Math.min(p.x + 10, p.w - tip.offsetWidth - 4))}px`;
     if (down && (down.moved || Math.abs(p.x - down.x) > 3)) {
       down.moved = true;
       if (down.range) {
@@ -674,10 +687,26 @@ function tick() {
 }
 
 // ------------------------------------------------------------------------------------------------ keys
+// Left/Right: 1 s, with Shift 5 s. An open new note that is still empty follows the playhead.
+function stepBy(e) {
+  const p = S.player, d = p.duration() || 0;
+  const to = Math.min(Math.max(0, p.time() + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 5 : 1)), d);
+  p.seek(to);
+  if (S.composing && !S.composing.id && !S.sel) openComposer(null, to);
+}
 function keys(e) {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
   if (typing) {
     if (e.target.closest('#composer')) {
+      // The note bar opens focused after every seek, so typing goes straight into the note (an input method needs a
+      // focused field). While both fields are still empty, Space and Left/Right keep driving playback; once anything
+      // is typed they edit the text.
+      const empty = !$('note-text').value && !$('note-suggest').value;
+      const p = S.player;
+      if (empty && p && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === ' ') { e.preventDefault(); p.playing() ? p.pause() : playOn(); return; }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); stepBy(e); return; }
+      }
       if (e.key === 'Escape') { e.preventDefault(); closeComposer(); }
       else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveComposer(); }
     } else if (e.key === 'Escape') e.target.blur();
@@ -688,10 +717,8 @@ function keys(e) {
   const k = e.key;
   if (k === ' ') { e.preventDefault(); p.playing() ? p.pause() : playOn(); }
   else if (k === 'n' || k === 'N') { e.preventDefault(); openComposer(); }
-  else if (k === 'ArrowLeft' || k === 'ArrowRight') {
-    e.preventDefault();
-    p.seek(p.time() + (k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 5 : 1));
-  } else if (k === '[' || k === ']') {
+  else if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); stepBy(e); }
+  else if (k === '[' || k === ']') {
     // [ jumps to the start of the current line, or to the previous one when already at a start; ] to the next line
     const now = p.time();
     const c = k === '[' ? [...S.cues].reverse().find((x) => x.start < now - 0.3) : S.cues.find((x) => x.start > now + 0.01);
@@ -725,9 +752,18 @@ async function main() {
   await mountPlayer();
   await Promise.all([loadCues(), loadPeaks(), loadNotes(), loadRound()]);
   timelineEvents();
-  $('handback').onclick = () => roundAction('handback', 'handedToast');
-  $('approve').onclick = () => { if (confirm(t('confirmApprove'))) roundAction('approve', 'approvedToast'); };
-  $('reopen').onclick = () => roundAction('reopen', 'reopenedToast');
+  // One round action at a time. The button gives up focus first: a confirm dialog answered with Space leaves the
+  // key-up to the page, and a focused button takes that key-up as a second click, which asked again.
+  let acting = false;
+  const once = (fn) => async (e) => {
+    e.currentTarget.blur();
+    if (acting) return;
+    acting = true;
+    try { await fn(); } finally { setTimeout(() => { acting = false; }, 300); }
+  };
+  $('handback').onclick = once(() => roundAction('handback', 'handedToast'));
+  $('approve').onclick = once(() => (confirm(t('confirmApprove')) ? roundAction('approve', 'approvedToast') : null));
+  $('reopen').onclick = once(() => roundAction('reopen', 'reopenedToast'));
   $('playbtn').onclick = () => (S.player?.playing() ? S.player.pause() : playOn());
   $('speed').onchange = () => S.player?.setRate(+$('speed').value);
   $('loopbtn').onclick = () => { S.loop = !S.loop; $('loopbtn').classList.toggle('on', S.loop); };
