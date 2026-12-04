@@ -94,7 +94,7 @@ def call(name: str, *args, default=None):
 # ---------------------------------------------------------------- routes
 def manifest() -> dict:
     hc = hub_config()
-    out = {"protocol": PROTOCOL, "title": hc.get("title") or "CueCut hub",
+    out = {"protocol": PROTOCOL, "title": hc.get("title") or "CueCut hub", "lang": hc.get("lang") or "",
            "tabs": ["tasks", "progress", "pages", "resources"], "extra_tabs": call("extra_tabs", default=[]) or []}
     if provider_error():
         out["error"] = provider_error()

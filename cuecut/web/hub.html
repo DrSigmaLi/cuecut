@@ -487,6 +487,8 @@ async function loadPages() { D.pages = (await get('/hub/api/pages')) || {}; if (
 async function loadResources() { D.resources = (await get('/hub/api/resources')) || {}; if (tab === 'resources') soft(); }
 async function start() {
   D.manifest = (await get('/hub/api/manifest')) || {};
+  /* the server's default language, until the viewer picks one with the language button */
+  if (D.manifest.lang && D.manifest.lang !== lang() && recall('cuecut-lang', null) === null) toggleLang();
   if (D.manifest.title) { $('htitle').textContent = D.manifest.title; document.title = D.manifest.title; }
   if (!TABS.includes(tab) && !tab.startsWith('x:')) tab = 'tasks';
   render();

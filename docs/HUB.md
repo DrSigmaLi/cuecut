@@ -23,7 +23,7 @@ Every field below is optional unless marked; the page draws what it gets. Within
 
 | Method | Path | Answer |
 |---|---|---|
-| GET | `/hub/api/manifest` | `{protocol: 1, title, tabs: [..], extra_tabs: [{key, label, url}], labels: {key: text}}` |
+| GET | `/hub/api/manifest` | `{protocol: 1, title, lang, tabs: [..], extra_tabs: [{key, label, url}], labels: {key: text}}` |
 | GET | `/hub/api/tasks` | `{generated, computing, note, groups: {key: label}, urgent: [group], buckets: {todo, doing, done}}` |
 | GET | `/hub/api/progress` | `{generated, computing, columns, routes, filters, rows, lists, errors}` |
 | GET | `/hub/api/item?id=` | `{ok, title, sub, notice, sections}` or `{ok: false, message}` |
@@ -34,7 +34,7 @@ Every field below is optional unless marked; the page draws what it gets. Within
 | POST | `/hub/api/stop` | `{key}` → `{state}` |
 | GET | `/hub/open/<key>` | starts the page if needed and redirects to it (the reference server) |
 
-`labels` renames the page's own words for your work, for example `{"number": "Episode", "lists": "Playlists"}`;
+`lang` (`en` or `zh`) is the interface language until the viewer picks one. `labels` renames the page's own words for your work, for example `{"number": "Episode", "lists": "Playlists"}`;
 the keys are those of the `L` table in `cuecut/web/hub.html` (`tasks`, `progress`, `pages`, `resources`, `number`,
 `title`, `when`, `lists`, `legend`, ...). `generated` is a Unix time; `computing` true means a newer answer is being prepared. A server that has no answer for
 a route returns `{}` or 404; the page then hides the tab.
