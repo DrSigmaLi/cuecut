@@ -5,6 +5,9 @@
 - **The note bar is always shown.** It no longer appears and disappears under the timeline: idle, it is dimmed
   and shows the playhead's time, and a click into it starts a note there (as N does). Saving or cancelling
   clears it and makes it idle again.
+- Hub: an extra tab may set `scripts: true` to show a page that is an application (another local tool, for
+  example); its frame then runs scripts and fills the window. Other extra tabs keep running none. See
+  [docs/HUB.md](docs/HUB.md).
 
 ## 0.2.6 (2026-12-05)
 

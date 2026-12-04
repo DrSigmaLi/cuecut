@@ -115,6 +115,7 @@
   input.f.num { width: 90px; } input.f.time { width: 64px; text-align: center; }
   .msg { font-size: 12px; } .msg.ok { color: var(--checked); } .msg.err { color: var(--danger); }
   #xframe { width: 100%; min-height: 75vh; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  #xframe.app { display: block; height: calc(100vh - 64px); min-height: 480px; }
   /* detail panel */
   .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100vw); background: var(--panel); border-left: 1px solid var(--line); z-index: 10; display: flex; flex-direction: column; box-shadow: -8px 0 24px #0006; }
   .drawer[hidden], .reader[hidden] { display: none; }
@@ -394,7 +395,12 @@ function renderResources(el) {
 }
 
 /* ------------------------------------------------------------------ extra tabs */
-function renderExtra(el, x) { el.innerHTML = `<iframe id="xframe" src="${esc(x.url)}" sandbox="allow-same-origin"></iframe>`; }
+// A tab is a frame with scripts off. A provider may set `scripts: true` for a page it serves itself that is an
+// application (it runs scripts, forms, popups and downloads); the frame then also fills the window.
+function renderExtra(el, x) {
+  const sb = x.scripts === true ? 'allow-same-origin allow-scripts allow-forms allow-popups allow-downloads' : 'allow-same-origin';
+  el.innerHTML = `<iframe id="xframe" class="${x.scripts === true ? 'app' : ''}" src="${esc(x.url)}" sandbox="${sb}"></iframe>`;
+}
 
 /* ------------------------------------------------------------------ detail panel */
 async function openItem(id) {

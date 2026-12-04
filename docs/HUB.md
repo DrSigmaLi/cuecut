@@ -23,7 +23,7 @@ Every field below is optional unless marked; the page draws what it gets. Within
 
 | Method | Path | Answer |
 |---|---|---|
-| GET | `/hub/api/manifest` | `{protocol: 1, title, lang, tabs: [..], extra_tabs: [{key, label, url}], labels: {key: text}, defaults}` |
+| GET | `/hub/api/manifest` | `{protocol: 1, title, lang, tabs: [..], extra_tabs: [{key, label, url, scripts}], labels: {key: text}, defaults}` |
 | GET | `/hub/api/tasks` | `{generated, computing, note, groups: {key: label}, urgent: [group], buckets: {todo, doing, done}}` |
 | GET | `/hub/api/progress` | `{generated, computing, columns, routes, filters, rows, lists, errors}` |
 | GET | `/hub/api/item?id=` | `{ok, title, sub, notice, sections}` or `{ok: false, message}` |
@@ -133,8 +133,12 @@ class Provider:
     def doc(self, id: str, name: str) -> dict: ...
     def action(self, body: dict) -> dict: ...    # /hub/api/action, for anything the reference server does not own
     def resources(self) -> list[dict]: ...       # cards appended to /hub/api/resources
-    def extra_tabs(self) -> list[dict]: ...      # [{key, label, url}], shown as frames
+    def extra_tabs(self) -> list[dict]: ...      # [{key, label, url, scripts}], shown as frames
 ```
+
+An extra tab is a frame whose page runs no scripts. `scripts: true` lets it run them (and submit forms, open
+popups, download), for a page that is an application, such as another local tool; the frame then fills the window.
+Set it only for a page you serve or trust: a script there can act as the hub page can.
 
 A provider runs in the hub's process with your rights, like a hook in your home config; CueCut never loads one from
 a review folder.
