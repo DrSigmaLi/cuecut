@@ -12,6 +12,10 @@ and ships no client for any particular agent.
   same changes. The kinds and their data are described in `cuecut/events.py`.
 - **`cuecut notes <folder> tail --json [--since SEQ] [--follow]`** prints the feed after a sequence number, so a
   program can keep a cursor and see every event once.
+- **`cuecut.api`**, the Python integration API, version 1: `open_folder(path)` gives a `Folder` with `notes`,
+  `note`, `add`, `start`, `reply`, `set_status`, `round`, `ready`, `wait`, `events`, `last_seq` and `serve`, plus
+  `API_VERSION` and `lan_token()`. Those names are the contract; every other module is internal. The command line,
+  the page server and the hub now go through it.
 
 ## 0.0.3 (2026-12-04)
 

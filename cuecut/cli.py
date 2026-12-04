@@ -22,10 +22,9 @@ import json
 import sys
 import time
 
-from . import __version__
+from . import __version__, api
 from . import config as config_mod
-from .notes import STATUSES, NoteError, NoteStore
-from .rounds import RoundError, for_config
+from .api import STATUSES, NoteError, RoundError
 
 EXIT_TIMEOUT = 3
 
@@ -75,31 +74,27 @@ def cmd_serve(a) -> int:
 
 
 def cmd_notes(a) -> int:
-    cfg = config_mod.load(a.folder)
-    store = NoteStore(cfg.state_dir, cfg.title, cfg.folder)
-    rounds = for_config(cfg, store)
+    f = api.open_folder(a.folder)
     try:
         if a.action == "wait":
-            what, state = rounds.wait(a.timeout)
+            what, state = f.wait(a.timeout)
             if what == "timeout":
                 print(f"timeout after {a.timeout:g} s; " + _round_line(state))
                 return EXIT_TIMEOUT
             print(("HANDBACK " if what == "handback" else "APPROVED ") + _round_line(state))
             if what == "handback":
-                for n in store.list("open,doing"):
+                for n in f.notes("open,doing"):
                     print(_line(n))
             return 0
         if a.action == "ready":
-            print(_round_line(rounds.ready(a.message)))
+            print(_round_line(f.ready(a.message)))
             return 0
         if a.action == "round":
-            state = rounds.state()
+            state = f.round()
             print(json.dumps(state, ensure_ascii=False, indent=2) if a.json else _round_line(state))
             return 0
-        if a.action in ("start", "reply"):
-            rounds.take(a.action)  # working on a note is picking the hand-back up
         if a.action == "list":
-            notes = store.list(a.status)
+            notes = f.notes(a.status)
             if a.json:
                 print(json.dumps(notes, ensure_ascii=False, indent=2))
             else:
@@ -108,22 +103,19 @@ def cmd_notes(a) -> int:
                 if not notes:
                     print("no notes" + (f" with status {a.status}" if a.status else ""))
         elif a.action == "show":
-            print(json.dumps(store.get(a.id), ensure_ascii=False, indent=2))
+            print(json.dumps(f.note(a.id), ensure_ascii=False, indent=2))
         elif a.action == "start":
-            print(_line(store.update(a.id, status="doing")))
+            print(_line(f.start(a.id)))
         elif a.action == "reply":
-            fields = {"reply": a.text}
-            if a.done:
-                fields["status"] = "done"
-            print(_line(store.update(a.id, **fields)))
+            print(_line(f.reply(a.id, a.text, done=a.done)))
         elif a.action == "status":
-            print(_line(store.update(a.id, status=a.status_value)))
+            print(_line(f.set_status(a.id, a.status_value)))
         elif a.action == "add":
-            print(_line(store.create(a.seconds, a.text, author=a.author)))
+            print(_line(f.add(a.seconds, a.text, author=a.author)))
         elif a.action == "tail":
             if a.json:
-                return _tail_json(store, a.since, a.follow)
-            return _tail(store, a.follow)
+                return _tail_json(f, a.since, a.follow)
+            return _tail(f.store.log, a.follow)
     except KeyError as e:
         print(f"no note {e.args[0]}", file=sys.stderr)
         return 1
@@ -135,11 +127,11 @@ def cmd_notes(a) -> int:
     return 0
 
 
-def _tail(store: NoteStore, follow: bool) -> int:
+def _tail(log, follow: bool) -> int:
     pos = 0
     while True:
-        if store.log.exists():
-            with store.log.open("r", encoding="utf-8") as f:
+        if log.exists():
+            with log.open("r", encoding="utf-8") as f:
                 f.seek(pos)
                 chunk = f.read()
                 pos = f.tell()
@@ -154,10 +146,9 @@ def _tail(store: NoteStore, follow: bool) -> int:
             return 0
 
 
-def _tail_json(store: NoteStore, since: int, follow: bool) -> int:
-    from . import events
+def _tail_json(folder: api.Folder, since: int, follow: bool) -> int:
     while True:
-        for ev in events.read(store.dir, since):
+        for ev in folder.events(since):
             sys.stdout.write(json.dumps(ev, ensure_ascii=False) + "\n")
             since = ev["seq"]
         sys.stdout.flush()

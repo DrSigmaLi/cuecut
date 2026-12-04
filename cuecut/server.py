@@ -33,9 +33,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import lan_gate, media, rounds
+from . import api, lan_gate, media
 from .config import Config
-from .notes import NoteError, NoteStore
+from .notes import NoteError
 
 WEB = Path(__file__).resolve().parent / "web"
 PROBE_HEADER = "X-CueCut-Probe"  # the hub's liveness probe; it does not count as activity
@@ -57,10 +57,12 @@ def _stamp(p: Path | None) -> int:
 
 
 class App:
-    def __init__(self, cfg: Config, lan_token: str | None = None, idle_exit: int = 0):
+    def __init__(self, cfg: Config, lan_token: str | None = None, idle_exit: int = 0,
+                 folder: api.Folder | None = None):
         self.cfg = cfg
-        self.store = NoteStore(cfg.state_dir, cfg.title, cfg.folder)
-        self.rounds = rounds.for_config(cfg, self.store)
+        self.folder = folder or api.Folder(cfg)
+        self.store = self.folder.store
+        self.rounds = self.folder.rounds
         self.lan_token = lan_token
         self.idle_exit = idle_exit
         self.last_request = time.monotonic()
@@ -300,7 +302,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(r.reopen())
         except NoteError as e:
             return self.send_json({"error": str(e)}, 400)
-        except rounds.RoundError as e:
+        except api.RoundError as e:
             return self.send_json({"error": str(e)}, 409)
         self.send_json({"error": "action must be handback, approve or reopen"}, 400)
 
@@ -338,16 +340,17 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def make_server(cfg: Config, host: str = "127.0.0.1", port: int = 8791, lan: bool = False,
-                idle_exit: int = 0) -> tuple[ThreadingHTTPServer, App]:
-    app = App(cfg, lan_gate.token() if lan else None, idle_exit)
+                idle_exit: int = 0, folder: api.Folder | None = None) -> tuple[ThreadingHTTPServer, App]:
+    app = App(cfg, lan_gate.token() if lan else None, idle_exit, folder)
     handler = type("BoundHandler", (Handler,), {"app": app})
     srv = ThreadingHTTPServer(("0.0.0.0" if lan else host, port), handler)
     srv.daemon_threads = True
     return srv, app
 
 
-def serve(cfg: Config, port: int = 8791, lan: bool = False, idle_exit: int = 0, open_browser: bool = False) -> None:
-    srv, app = make_server(cfg, port=port, lan=lan, idle_exit=idle_exit)
+def serve(cfg: Config, port: int = 8791, lan: bool = False, idle_exit: int = 0, open_browser: bool = False,
+          folder: api.Folder | None = None) -> None:
+    srv, app = make_server(cfg, port=port, lan=lan, idle_exit=idle_exit, folder=folder)
     port = srv.server_address[1]
     stop = threading.Event()
     if cfg.remotion:

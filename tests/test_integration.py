@@ -125,5 +125,50 @@ class EventFeedTest(Folder):
         self.assertEqual(sorted(e["seq"] for e in self.feed()), list(range(1, 41)))
 
 
+class ApiTest(Folder):
+    CONTRACT = ["API_VERSION", "STATUSES", "ConfigError", "NoteError", "RoundError", "Folder", "open_folder",
+                "lan_token"]
+    FOLDER_METHODS = ["path", "title", "state_dir", "notes", "note", "add", "start", "reply", "set_status", "round",
+                      "ready", "wait", "events", "last_seq", "serve"]
+
+    def test_the_contract_names_exist(self):
+        from cuecut import api
+        self.assertEqual(api.API_VERSION, 1)
+        for name in self.CONTRACT:
+            self.assertTrue(hasattr(api, name), name)
+        for name in self.FOLDER_METHODS:
+            self.assertTrue(hasattr(api.Folder, name), name)
+
+    def test_an_agent_round_through_the_api(self):
+        from cuecut import api
+        self.store.create(0.1, "too loud")
+        self.round.handback()
+        f = api.open_folder(self.dir)
+        self.assertEqual(f.path, self.dir.resolve())
+        self.assertEqual(f.round()["turn"], "agent")
+        n = f.notes("open")[0]
+        f.start(n["id"])  # starting on a note picks the hand-back up
+        self.assertIsNotNone(f.round()["taken"])
+        self.assertEqual(f.reply(n["id"], "-3 dB", done=True)["status"], "done")
+        self.assertEqual(f.ready("v02")["turn"], "reviewer")
+        kinds = [e["kind"] for e in f.events(since=2)]
+        self.assertEqual(kinds, ["round.pickup", "note.updated", "note.updated", "round.ready"])
+        self.assertEqual(f.last_seq(), 6)
+        with self.assertRaises(KeyError):
+            f.start("n9999")
+        self.assertEqual(f.wait(timeout=0)[0], "timeout")
+
+    def test_the_page_server_writes_through_a_given_folder(self):
+        from cuecut import api
+        from cuecut.server import make_server
+        f = api.open_folder(self.dir)
+        srv, app = make_server(f.config, port=0, folder=f)
+        try:
+            self.assertIs(app.store, f.store)
+            self.assertIs(app.rounds, f.rounds)
+        finally:
+            srv.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

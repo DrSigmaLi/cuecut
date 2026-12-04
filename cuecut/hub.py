@@ -27,9 +27,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from . import api
 from . import config as config_mod
-from . import lan_gate, rounds
-from .notes import NoteStore
+from . import lan_gate
 from .server import PROBE_HEADER, WEB
 
 _lock = threading.Lock()
@@ -122,10 +122,10 @@ class Hub:
             if folder.is_dir():
                 try:
                     cfg = config_mod.load(folder)
-                    store = NoteStore(cfg.state_dir, folder=cfg.folder)
-                    row["counts"] = store.counts()
+                    rf = api.Folder(cfg)
+                    row["counts"] = rf.store.counts()
                     row["media"] = cfg.rel(cfg.media) if cfg.media else "remotion"
-                    r = rounds.for_config(cfg, store).state()
+                    r = rf.round()
                     row["round"] = {k: r[k] for k in ("round", "turn", "handed_back", "taken", "added", "message",
                                                       "to_check")}
                     row["round"]["approved"] = r["approved"] and r["approved"]["at"]
