@@ -6,6 +6,9 @@
   tabs show, and seven features: automatic refresh, links in a new tab, the detail panel, changes (off = read
   only), the to-do count, figures in Progress, the colour legend. **Reset to defaults** clears them. A server can
   set the defaults with `manifest.defaults`. See [docs/HUB.md](docs/HUB.md), "Settings".
+- **Narrower Progress columns.** The date cell is two lines (its label above the date), and a destination cell can
+  carry `sub`, a second, smaller figure under its `value` (for example likes under views); the date column is 84 px
+  instead of 128 and each destination column 66 px instead of 84.
 - **Following the server's language now lasts.** The page used to store the server's default on the first visit,
   so a later change of the default never reached that browser; it now stores a language only when the viewer picks
   one.

@@ -78,8 +78,9 @@ collapses the rest. `item` makes the label open the detail panel; `open` is a li
 
 - `columns`: `[{key, label, sub}]`, the stage columns. A row's `cells[key]` is `{state, short, detail, open}` with
   `state` one of `todo`, `wip`, `wait`, `done`, `skip`, `bad`.
-- `routes`: `[{key, label}]`, the destination columns. A row's `routes[key]` is `{value, label, tone, url, tip}`:
-  a `value` (a number) is drawn large in green, otherwise `label` as a chip in its tone.
+- `routes`: `[{key, label}]`, the destination columns. A row's `routes[key]` is `{value, sub, label, tone, url, tip}`:
+  a `value` (a number) is drawn large in green with `sub`, a second figure, small under it; otherwise `label` as a
+  chip in its tone. A row's `when` is drawn on two lines here, its label above its date.
 - `rows`: `[{id, number: {text, tone, tip}, title, sub, when, cells, routes, filters: [key], sort}]`, drawn in
   `sort` order. `filters` lists the keys of `filters` ( `[{key, label}]`) the row belongs to; the page shows a chip
   per filter and an **All** chip.

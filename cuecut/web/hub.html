@@ -60,6 +60,7 @@
   .when small { font-weight: 400; font-size: 11px; margin-right: 2px; opacity: .85; }
   .when.done { color: var(--checked); } .when.scheduled { color: var(--accent); } .when.planned, .when.wip { color: var(--doing); }
   .when.wait { color: var(--open); } .when.muted { color: var(--muted); font-weight: 400; }
+  .when.two { display: block; line-height: 1.25; } .when.two small { display: block; margin: 0; }
   /* progress */
   .tablewrap { overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); max-height: calc(100vh - 150px); }
   table.prog { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; }
@@ -74,8 +75,9 @@
   .num b { font-weight: 700; font-variant-numeric: tabular-nums; }
   .num .muted { font-weight: 400; color: var(--muted); font-style: italic; }
   .prog .rt { text-align: right; white-space: nowrap; }
-  .val { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--checked); font-size: 14px; }
-  a.val:hover { text-decoration: underline; }
+  .val { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--checked); font-size: 14px; display: block; line-height: 1.25; }
+  .vsub { display: block; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.25; }
+  a:hover .val { text-decoration: underline; }
   .hleg { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   @media (max-width: 1180px) { table.prog { min-width: 1120px; } }
   .pl ol { margin: 0; padding: 0; list-style: none; }
@@ -244,11 +246,12 @@ async function post(url, body) {
 const tone = (x) => x ? ` ${esc(x)}` : '';
 const pill = (p) => p && p.text != null ? `<span class="hp${tone(p.tone)}" title="${esc(p.tip || '')}">${esc(p.text)}</span>` : '';
 const lineHtml = (l) => `<div class="sub t-${esc(l.tone || 'muted')}">${esc(l.text)}</div>`;
-function whenHtml(w) {
+/* two = the label on its own line above the date (the Progress table's narrow 发布 column) */
+function whenHtml(w, two = false) {
   if (!w || (!w.date && !w.label)) return '<span class="hn">—</span>';
   let txt = '';
   if (w.date) { const [y, m, d] = w.date.split('-').map(Number); txt = `${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')} ${t('wd')[new Date(y, m - 1, d).getDay()]}`; }
-  return `<span class="when ${esc(w.tone || '')}" title="${esc(w.tip || w.date || '')}">${w.label ? `<small>${esc(w.label)}</small> ` : ''}${txt}</span>`;
+  return `<span class="when ${esc(w.tone || '')}${two ? ' two' : ''}" title="${esc(w.tip || w.date || '')}">${w.label ? `<small>${esc(w.label)}</small> ` : ''}${txt}</span>`;
 }
 const openBtn = (url, primary = true) => url ? `<a class="btn${primary ? ' primary' : ''}" href="${esc(url)}" ${tgt()}>${t('open')}</a>` : '';
 function chips(view, items, counts) {
@@ -313,15 +316,18 @@ function renderProgress(el) {
   };
   const route = (r) => {
     if (!r || (r.value == null && !r.label)) return '<span class="hn">—</span>';
-    const inner = r.value != null && !FEAT.figures ? `<span class="hp done">${t('published')}</span>` : r.value != null ? `<span class="val">${esc(r.value)}</span>` : `<span class="hp${tone(r.tone)}">${esc(r.label)}</span>`;
+    /* a figure on top, and `sub` (a second, smaller figure) under it */
+    const inner = r.value != null && !FEAT.figures ? `<span class="hp done">${t('published')}</span>`
+      : r.value != null ? `<span class="val">${esc(r.value)}</span>${r.sub != null && r.sub !== '' ? `<span class="vsub">${esc(r.sub)}</span>` : ''}`
+      : `<span class="hp${tone(r.tone)}">${esc(r.label)}</span>`;
     return r.url ? `<a href="${esc(r.url)}" ${tgt()} title="${esc(r.tip || '')}">${inner}</a>` : `<span title="${esc(r.tip || '')}">${inner}</span>`;
   };
   const num = (n) => n ? `<span class="ep" title="${esc(n.tip || '')}">${n.tone === 'muted' ? `<span class="muted">${esc(n.text)}</span>` : n.tone ? `<b class="t-${esc(n.tone)}">${esc(n.text)}</b>` : `<b>${esc(n.text)}</b>`}</span>` : '<span class="hn">—</span>';
-  el.innerHTML = head + `<div class="tablewrap"><table class="prog"><colgroup><col style="width:92px"><col><col style="width:128px">${cols.map(() => '<col style="width:84px">').join('')}${routes.map(() => '<col style="width:84px">').join('')}</colgroup>
+  el.innerHTML = head + `<div class="tablewrap"><table class="prog"><colgroup><col style="width:92px"><col><col style="width:84px">${cols.map(() => '<col style="width:84px">').join('')}${routes.map(() => '<col style="width:66px">').join('')}</colgroup>
     <thead><tr><th>${t('number')}</th><th>${t('title')}</th><th>${t('when')}</th>${cols.map((c) => `<th title="${esc(c.tip || '')}">${esc(c.label)}${c.sub ? `<small>${esc(c.sub)}</small>` : ''}</th>`).join('')}${routes.map((r) => `<th class="rt" title="${esc(r.tip || '')}">${esc(r.label)}</th>`).join('')}</tr></thead>
     <tbody>${mine.map((r) => `<tr><td class="num" data-item="${esc(r.id)}">${num(r.number)}</td>
       <td class="pt"><span class="ep" data-item="${esc(r.id)}" title="${t('item')}"><b>${esc(r.title)}</b><span>${esc(r.sub || '')}</span></span></td>
-      <td>${whenHtml(r.when)}</td>${cols.map((c) => `<td>${cell((r.cells || {})[c.key])}</td>`).join('')}${routes.map((x) => `<td class="rt">${route((r.routes || {})[x.key])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      <td>${whenHtml(r.when, true)}</td>${cols.map((c) => `<td>${cell((r.cells || {})[c.key])}</td>`).join('')}${routes.map((x) => `<td class="rt">${route((r.routes || {})[x.key])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function renderLists(el, head) {
   const lists = D.progress.lists || [];
