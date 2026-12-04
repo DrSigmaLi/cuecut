@@ -59,7 +59,7 @@ def _stamp(p: Path | None) -> int:
 class App:
     def __init__(self, cfg: Config, lan_token: str | None = None, idle_exit: int = 0):
         self.cfg = cfg
-        self.store = NoteStore(cfg.state_dir, cfg.title)
+        self.store = NoteStore(cfg.state_dir, cfg.title, cfg.folder)
         self.rounds = rounds.for_config(cfg, self.store)
         self.lan_token = lan_token
         self.idle_exit = idle_exit

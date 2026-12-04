@@ -26,6 +26,8 @@ events.log, one line per change:
     2026-12-02T10:09:02 UPD n0003 status=doing
     2026-12-02T10:15:47 UPD n0003 status=done reply="moved the cut 0.4 s later"
     2026-12-02T10:16:10 DEL n0003
+
+The same change also goes to events.jsonl, the feed for programs (events.py).
 """
 from __future__ import annotations
 
@@ -36,6 +38,9 @@ import time
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Callable
+
+from . import events
 
 STATUSES = ("open", "doing", "done", "checked")
 EDITABLE = ("text", "suggest", "status", "reply", "category", "t", "t2")
@@ -57,13 +62,17 @@ class NoteError(ValueError):
 
 
 class NoteStore:
-    def __init__(self, state_dir: Path, title: str = ""):
+    def __init__(self, state_dir: Path, title: str = "", folder: Path | None = None):
         self.dir = Path(state_dir)
+        self.folder = Path(folder) if folder else self.dir.parent  # the review folder, named in every event
         self.path = self.dir / "notes.json"
         self.log = self.dir / "events.log"
         self.lockfile = self.dir / ".notes.lock"
         self.title = title
         self._lock = threading.Lock()
+        # called with each event after it is written and the lock is released (hooks.py attaches here)
+        self.listeners: list[Callable[[dict], None]] = []
+        self._pending: list[dict] = []
 
     # ------------------------------------------------------------------ locking
     @contextmanager
@@ -94,6 +103,13 @@ class NoteStore:
                     self.lockfile.unlink()
                 except FileNotFoundError:
                     pass
+            done, self._pending = self._pending, []
+        for ev in done:  # outside the lock: a listener may read the folder or take its time
+            for fn in list(self.listeners):
+                try:
+                    fn(ev)
+                except Exception:  # noqa: BLE001 - a listener never undoes or blocks a change
+                    pass
 
     # ------------------------------------------------------------------ io
     def load(self) -> dict:
@@ -106,10 +122,23 @@ class NoteStore:
         tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         os.replace(tmp, self.path)
 
-    def _event(self, kind: str, nid: str, extra: str = "") -> None:
+    def _event(self, kind: str, nid: str, extra: str = "", *, ev_kind: str | None = None,
+               rnd: int | None = None, note: str | None = None, data: dict | None = None) -> None:
+        """Write one change to both feeds. Called with the lock held. `kind nid extra` is the events.log line;
+        `ev_kind`, `rnd`, `note`, `data` the events.jsonl line (events.py)."""
         line = f"{now_iso()} {kind} {nid}" + (f" {extra}" if extra else "")
         with self.log.open("a", encoding="utf-8") as f:
             f.write(line + "\n")
+        if ev_kind:
+            if rnd is None:
+                rnd = self.current_round()
+            self._pending.append(events.append(self.dir, self.folder, ev_kind, rnd, note, data or {}))
+
+    def current_round(self) -> int:
+        try:
+            return int(json.loads((self.dir / "round.json").read_text(encoding="utf-8")).get("round") or 1)
+        except (FileNotFoundError, ValueError, TypeError):
+            return 1
 
     def version(self) -> int:
         return self.path.stat().st_mtime_ns if self.path.exists() else 0
@@ -151,7 +180,7 @@ class NoteStore:
             self._save(doc)
             span = f"t={t:.2f}" + (f"-{t2:.2f}" if t2 is not None else "")
             extra = f"{span} {_quote(text)}" + (f" suggest={_quote(note['suggest'])}" if note["suggest"] else "")
-            self._event("NEW", note["id"], extra)
+            self._event("NEW", note["id"], extra, ev_kind="note.created", note=note["id"], data=dict(note))
         return note
 
     def update(self, nid: str, **fields) -> dict:
@@ -179,7 +208,7 @@ class NoteStore:
             parts = []
             for k, v in changed.items():
                 parts.append(f"{k}={v}" if k in ("status", "t", "t2", "category") else f"{k}={_quote(v or '')}")
-            self._event("UPD", nid, " ".join(parts))
+            self._event("UPD", nid, " ".join(parts), ev_kind="note.updated", note=nid, data={"changed": changed})
         return n
 
     def delete(self, nid: str) -> None:
@@ -190,7 +219,7 @@ class NoteStore:
                 raise KeyError(nid)
             doc["notes"] = keep
             self._save(doc)
-            self._event("DEL", nid)
+            self._event("DEL", nid, ev_kind="note.deleted", note=nid)
 
     def counts(self) -> dict:
         out = {s: 0 for s in STATUSES}

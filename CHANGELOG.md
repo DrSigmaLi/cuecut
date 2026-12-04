@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+Towards the integration API: CueCut defines the review round and the points where your own programs attach to it,
+and ships no client for any particular agent.
+
+- **`events.jsonl`**, the event feed for programs: every change to a folder's notes or round is one JSON line with
+  a schema version, a per-folder sequence number `seq`, the time with its UTC offset, the kind (`note.created`,
+  `note.updated`, `note.deleted`, `round.handback`, `round.pickup`, `round.ready`, `round.approved`,
+  `round.reopened`), the round, the note and the kind's data. `events.log` stays, written for a person, with the
+  same changes. The kinds and their data are described in `cuecut/events.py`.
+- **`cuecut notes <folder> tail --json [--since SEQ] [--follow]`** prints the feed after a sequence number, so a
+  program can keep a cursor and see every event once.
+
 ## 0.0.3 (2026-12-04)
 
 Review folders inside a larger project, and scripts with no recording yet.

@@ -122,7 +122,7 @@ class Hub:
             if folder.is_dir():
                 try:
                     cfg = config_mod.load(folder)
-                    store = NoteStore(cfg.state_dir)
+                    store = NoteStore(cfg.state_dir, folder=cfg.folder)
                     row["counts"] = store.counts()
                     row["media"] = cfg.rel(cfg.media) if cfg.media else "remotion"
                     r = rounds.for_config(cfg, store).state()

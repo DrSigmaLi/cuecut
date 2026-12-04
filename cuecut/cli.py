@@ -8,6 +8,7 @@
   cuecut notes  <folder> status <id> open|doing|done|checked
   cuecut notes  <folder> add    <seconds> "<text>" [--author agent]
   cuecut notes  <folder> tail   [--follow]                print events.log (and keep following it)
+  cuecut notes  <folder> tail   --json [--since SEQ] [--follow]   print events.jsonl after SEQ (for programs)
   cuecut notes  <folder> wait   [--timeout S]             block until the reviewer hands the round back or approves
   cuecut notes  <folder> ready  ["<message>"]             return the turn to the reviewer
   cuecut notes  <folder> round  [--json]                  whose move it is, and whether the cut is approved
@@ -75,7 +76,7 @@ def cmd_serve(a) -> int:
 
 def cmd_notes(a) -> int:
     cfg = config_mod.load(a.folder)
-    store = NoteStore(cfg.state_dir, cfg.title)
+    store = NoteStore(cfg.state_dir, cfg.title, cfg.folder)
     rounds = for_config(cfg, store)
     try:
         if a.action == "wait":
@@ -96,7 +97,7 @@ def cmd_notes(a) -> int:
             print(json.dumps(state, ensure_ascii=False, indent=2) if a.json else _round_line(state))
             return 0
         if a.action in ("start", "reply"):
-            rounds.take()  # working on a note is picking the hand-back up
+            rounds.take(a.action)  # working on a note is picking the hand-back up
         if a.action == "list":
             notes = store.list(a.status)
             if a.json:
@@ -120,6 +121,8 @@ def cmd_notes(a) -> int:
         elif a.action == "add":
             print(_line(store.create(a.seconds, a.text, author=a.author)))
         elif a.action == "tail":
+            if a.json:
+                return _tail_json(store, a.since, a.follow)
             return _tail(store, a.follow)
     except KeyError as e:
         print(f"no note {e.args[0]}", file=sys.stderr)
@@ -143,6 +146,21 @@ def _tail(store: NoteStore, follow: bool) -> int:
             if chunk:
                 sys.stdout.write(chunk)
                 sys.stdout.flush()
+        if not follow:
+            return 0
+        try:
+            time.sleep(0.5)
+        except KeyboardInterrupt:
+            return 0
+
+
+def _tail_json(store: NoteStore, since: int, follow: bool) -> int:
+    from . import events
+    while True:
+        for ev in events.read(store.dir, since):
+            sys.stdout.write(json.dumps(ev, ensure_ascii=False) + "\n")
+            since = ev["seq"]
+        sys.stdout.flush()
         if not follow:
             return 0
         try:
@@ -206,6 +224,8 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--author", default="agent")
     x = na.add_parser("tail")
     x.add_argument("--follow", "-f", action="store_true")
+    x.add_argument("--json", action="store_true", help="print events.jsonl, one JSON event per line")
+    x.add_argument("--since", type=int, default=0, metavar="SEQ", help="with --json: only events after this seq")
     x = na.add_parser("wait", help="block until the reviewer hands the round back or approves the cut")
     x.add_argument("--timeout", type=float, metavar="SECONDS", help=f"give up after this long (exit {EXIT_TIMEOUT})")
     x = na.add_parser("ready", help="return the turn to the reviewer")

@@ -154,7 +154,8 @@ class RoundStore:
                 doc["handback"] = {"at": stamp, "signature": sig, "open": [n["id"] for n in active]}
                 doc["taken"], doc["approved"] = None, None
                 self._save(doc)
-                self.notes._event("HANDBACK", f"r{doc['round']}", f"open={len(active)}")
+                self.notes._event("HANDBACK", f"r{doc['round']}", f"open={len(active)}", ev_kind="round.handback",
+                                  rnd=doc["round"], data={"open": doc["handback"]["open"]})
                 made = True
         return self.state(), made
 
@@ -181,7 +182,10 @@ class RoundStore:
             doc.update({"turn": "approved", "since": stamp, "handback": None, "taken": None,
                         "approved": {"at": stamp, "round": doc["round"], "signature": sig, "files": files}})
             self._save(doc)
-            self.notes._event("APPROVED", f"r{doc['round']}", f"cut={sig[:12]} files={len(files)}")
+            self.notes._event("APPROVED", f"r{doc['round']}", f"cut={sig[:12]} files={len(files)}",
+                              ev_kind="round.approved", rnd=doc["round"],
+                              data={"signature": sig, "files": [{k: f[k] for k in ("path", "size", "sha256")}
+                                                                for f in files]})
         return self.state()
 
     def reopen(self) -> dict:
@@ -192,19 +196,20 @@ class RoundStore:
                 raise RoundError("this cut is not approved")
             doc.update({"turn": "reviewer", "since": now_iso(), "approved": None})
             self._save(doc)
-            self.notes._event("REOPENED", f"r{doc['round']}")
+            self.notes._event("REOPENED", f"r{doc['round']}", ev_kind="round.reopened", rnd=doc["round"],
+                              data={"reason": "reviewer"})
         return self.state()
 
     # ------------------------------------------------------------------ the agent's steps
-    def take(self) -> bool:
-        """The agent has seen the hand-back. True the first time for each hand-back."""
+    def take(self, by: str = "start") -> bool:
+        """The agent has seen the hand-back. True the first time for each hand-back. `by`: wait, start or reply."""
         with self.notes._locked():
             doc = self._load()
             if doc["turn"] != "agent" or doc["taken"]:
                 return False
             doc["taken"] = now_iso()
             self._save(doc)
-            self.notes._event("PICKUP", f"r{doc['round']}")
+            self.notes._event("PICKUP", f"r{doc['round']}", ev_kind="round.pickup", rnd=doc["round"], data={"by": by})
         return True
 
     def ready(self, message: str = "") -> dict:
@@ -220,7 +225,8 @@ class RoundStore:
                 doc["since"] = now_iso()
             doc.update({"turn": "reviewer", "handback": None, "taken": None, "message": message})
             self._save(doc)
-            self.notes._event("READY", f"r{doc['round']}", _quote(message) if message else "")
+            self.notes._event("READY", f"r{doc['round']}", _quote(message) if message else "", ev_kind="round.ready",
+                              rnd=doc["round"], data={"message": message})
         return self.state()
 
     def wait(self, timeout: float | None = None, poll: float = 0.5) -> tuple[str, dict]:
@@ -234,7 +240,7 @@ class RoundStore:
         while True:
             st = self.state()
             if st["turn"] == "agent" and not st["taken"]:
-                self.take()
+                self.take("wait")
                 return "handback", self.state()
             if st["turn"] == "approved":
                 return "approved", st
@@ -245,7 +251,7 @@ class RoundStore:
 
 def for_config(cfg, notes: NoteStore | None = None) -> RoundStore:
     """The round of a review folder: the files it is about are the ones the page plays."""
-    notes = notes or NoteStore(cfg.state_dir, cfg.title)
+    notes = notes or NoteStore(cfg.state_dir, cfg.title, cfg.folder)
 
     def cut_files() -> list[Path]:
         r = cfg.remotion
