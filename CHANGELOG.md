@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.2.1 (2026-12-04)
+## 0.2.2 (2026-12-05)
+
+- **Narrower Progress columns.** The date cell is two lines (its label above the date), and a destination cell can
+  carry `sub`, a second, smaller figure under its `value` (for example likes under views); the date column is 84 px
+  instead of 128 and each destination column 66 px instead of 84.
+
+## 0.2.1 (2026-12-05)
 
 - **Hub settings** (⚙ in the bar), kept per browser: the language (the server's default, 中文 or English), which
   tabs show, and seven features: automatic refresh, links in a new tab, the detail panel, changes (off = read
