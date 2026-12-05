@@ -8,7 +8,7 @@ const S = {
   cfg: null, state: null, player: null, cues: [], rows: [], stats: null, lang: 'en', peaks: null,
   notes: [], filter: 'all', search: '', loop: false, sel: null, view: null, composing: null, editing: null,
   tab: 'notes', round: null, autoNote: true,
-  choices: [], chFilter: 'all', chProblem: null, chExpanded: new Set(), previewing: null,
+  choices: [], chFilter: 'all', chProblem: null, picker: null, previewing: null,
 };
 try { S.autoNote = localStorage.getItem('cuecut-autonote') !== '0'; } catch { /* storage blocked: on */ }
 
@@ -505,8 +505,11 @@ function switchTab(name) {
 }
 
 // ------------------------------------------------------------------------------------------------ choices
-// Spots in the cut where the agent offers candidates (footage, a photo, a sound). The reviewer previews them over
-// the player and picks one; the pick goes to the agent with the hand-back, and the agent puts it into the cut.
+// Spots in the cut where the agent offers candidates (footage, a photo, a sound). The side panel lists the spots; a
+// click on one opens the picker under the timeline, where its candidates are shown large, side by side. Hovering a
+// card plays it muted in place, a click on the picture previews it over the player at the spot, and Pick (or the
+// digit key) records the choice and moves on to the next spot still to pick. The pick goes to the agent with the
+// hand-back, and the agent puts it into the cut.
 const CH_STATES = ['open', 'picked', 'settled', 'none'];
 const CH_LABEL = {open: 'chOpen', picked: 'chPicked', settled: 'chSettled', none: 'chNone'};
 async function loadChoices() {
@@ -514,12 +517,15 @@ async function loadChoices() {
   const body = await api('/api/choices').catch((e) => ({slots: [], problem: e.message}));
   S.choices = body.slots || [];
   S.chProblem = body.problem || null;
-  // open and picked spots show their candidates; a settled one opens on a click
-  for (const s of S.choices) if (s.state === 'open' || s.state === 'picked') S.chExpanded.add(s.id);
   renderChoices();
+  renderPicker();
   drawTimeline();
 }
 const candOf = (s, id) => s.candidates.find((c) => c.id === id);
+const slotsByTime = () => [...S.choices].sort((a, b) => a.t - b.t);
+const cssUrl = (u) => `url("${u.replace(/"/g, '%22')}")`;
+const thumbOf = (c) => c.thumbUrl || (c.kind === 'image' ? c.previewUrl : null);
+
 function renderChoices() {
   const tab = $('choicestab');
   tab.hidden = !S.cfg?.choices;
@@ -534,16 +540,23 @@ function renderChoices() {
     b.onclick = () => { S.chFilter = f; renderChoices(); };
     fbox.append(b);
   }
+  if (S.choices.length) {
+    const go = el('button', 'pk-go primary', t('chPickerOpen'));
+    go.onclick = () => { const s = slotsByTime().find((x) => x.state === 'open') || slotsByTime()[0]; openPicker(s.id); };
+    fbox.append(go);
+  }
   const list = $('choices');
   list.textContent = '';
   if (S.chProblem) list.append(el('div', 'ch-problem', `${t('chProblem')}: ${S.chProblem}`));
-  const shown = S.choices.filter((s) => (S.chFilter === 'all' || s.state === S.chFilter)
+  const shown = slotsByTime().filter((s) => (S.chFilter === 'all' || s.state === S.chFilter)
     && (matches(s.label) || matches(s.need) || matches(s.id) || s.candidates.some((c) => matches(c.title))));
   if (!shown.length) { list.append(el('div', 'empty', t('noChoices'))); return; }
   for (const s of shown) list.append(slotCard(s));
 }
+// One spot in the side panel: when, what is needed, its state, and a strip of small thumbnails. A click opens it in
+// the picker.
 function slotCard(s) {
-  const card = el('div', `slot st-${s.state}`);
+  const card = el('div', `slot st-${s.state}` + (S.picker === s.id ? ' on' : ''));
   card.dataset.id = s.id;
   const head = el('div', 'slot-head');
   const tc = el('button', 'tc', s.t2 != null ? `${fmt(s.t)} – ${fmt(s.t2)}` : fmt(s.t));
@@ -551,13 +564,8 @@ function slotCard(s) {
   const label = el('b');
   highlight(label, s.label || s.id, S.search);
   head.append(tc, el('span', null, s.id), label, el('span', `pill ch-${s.state}`, t(CH_LABEL[s.state])));
-  head.onclick = () => { S.chExpanded.has(s.id) ? S.chExpanded.delete(s.id) : S.chExpanded.add(s.id); renderChoices(); };
   card.append(head);
-  if (!S.chExpanded.has(s.id)) return card;
-  const line = (k, v) => { if (!v) return; const d = el('div', 'slot-text'); d.append(el('b', null, `${t(k)}: `)); highlight(d, String(v), S.search); card.append(d); };
-  line('chNeed', s.need);
-  line('chWhy', s.why);
-  if (s.current || s.placeholder) line('chNow', [s.current, s.placeholder ? `(${t('chPlaceholder')})` : ''].filter(Boolean).join(' '));
+  if (s.need) { const d = el('div', 'slot-text'); highlight(d, String(s.need), S.search); card.append(d); }
   if (s.pick) {
     const c = candOf(s, s.pick.candidate);
     const name = c?.title || s.pick.candidate;
@@ -565,43 +573,150 @@ function slotCard(s) {
     else if (s.state === 'picked') card.append(el('div', 'slot-wait', tf('chWaitAgent', {c: name})));
   }
   if (s.candidates.length) {
-    const grid = el('div', 'cands');
-    for (const c of s.candidates) grid.append(candCard(s, c));
-    card.append(grid);
+    const mini = el('div', 'mini');
+    for (const c of s.candidates) {
+      const i = el('i', s.pick?.candidate === c.id ? 'picked' : s.settled === c.id ? 'settled' : '');
+      const u = thumbOf(c);
+      if (u) i.style.backgroundImage = cssUrl(u);
+      else i.textContent = c.kind === 'audio' ? '♪' : '';
+      i.title = c.title || c.id;
+      mini.append(i);
+    }
+    card.append(mini);
   }
-  if (s.pick) {
-    const acts = el('div', 'slot-actions');
-    const b = el('button', 'ghost', t('chUnpick'));
-    b.onclick = () => pickChoice(s, null);
-    acts.append(b);
-    card.append(acts);
-  }
+  card.onclick = () => openPicker(s.id);
   return card;
 }
-function candCard(s, c) {
+
+// ------------------------------------------------------------------------------------------------ picker
+function openPicker(id, {seek = true} = {}) {
+  const s = S.choices.find((x) => x.id === id);
+  if (!s) return;
+  if (S.previewing) closePreview();
+  S.picker = id;
+  if (seek) { S.player?.pause(); S.player?.seek(s.t); }
+  renderPicker();
+  renderChoices();
+  const card = document.querySelector(`.slot[data-id="${CSS.escape(id)}"]`);
+  if (card && S.tab === 'choices') card.scrollIntoView({block: 'nearest'});
+  drawTimeline();
+}
+function closePicker() {
+  if (S.previewing) closePreview();
+  S.picker = null;
+  renderPicker();
+  renderChoices();
+  drawTimeline();
+}
+function stepPicker(dir) {
+  const list = slotsByTime(), i = list.findIndex((x) => x.id === S.picker);
+  const s = list[i + dir];
+  if (s) openPicker(s.id);
+}
+// After a pick: the next spot still to pick, after this one in time, then from the start.
+function nextOpen(fromId) {
+  const list = slotsByTime(), i = list.findIndex((x) => x.id === fromId);
+  return [...list.slice(i + 1), ...list.slice(0, Math.max(0, i))].find((x) => x.state === 'open');
+}
+let hoverMedia = null;
+function stopHover() {
+  if (!hoverMedia) return;
+  hoverMedia.pause();
+  hoverMedia.removeAttribute('src');
+  hoverMedia.load();
+  hoverMedia.remove();
+  hoverMedia = null;
+}
+function renderPicker() {
+  const box = $('picker');
+  stopHover();
+  const s = S.picker && S.choices.find((x) => x.id === S.picker);
+  box.textContent = '';
+  if (!s) { S.picker = null; box.hidden = true; return; }
+  box.hidden = false;
+  const list = slotsByTime(), i = list.indexOf(s);
+
+  const head = el('div', 'pk-head');
+  const prev = el('button', 'ghost', '↑');
+  prev.title = t('chPrevSpot'); prev.disabled = i <= 0; prev.onclick = () => stepPicker(-1);
+  const next = el('button', 'ghost', '↓');
+  next.title = t('chNextSpot'); next.disabled = i >= list.length - 1; next.onclick = () => stepPicker(1);
+  const strip = el('div', 'pk-strip');
+  list.forEach((x, k) => {
+    const b = el('button', `pk-chip st-${x.state}` + (x === s ? ' on' : ''), String(k + 1));
+    b.title = `${fmt(x.t)} · ${x.label || x.id} · ${t(CH_LABEL[x.state])}`;
+    b.onclick = () => openPicker(x.id);
+    strip.append(b);
+  });
+  const left = list.filter((x) => x.state === 'open').length;
+  const count = el('span', 'pk-left', left ? tf('chLeft', {n: left}) : t('chAllPicked'));
+  const close = el('button', 'ghost', '✕');
+  close.title = t('chPickerClose'); close.onclick = closePicker;
+  head.append(prev, next, strip, count, el('span', 'pk-hint muted', t('chPickerKeys')), close);
+
+  const info = el('div', 'pk-info');
+  const tc = el('button', 'tc', s.t2 != null ? `${fmt(s.t)} – ${fmt(s.t2)}` : fmt(s.t));
+  tc.onclick = () => { if (S.previewing) closePreview(); S.player?.seek(s.t); };
+  info.append(tc, el('b', 'pk-label', s.label || s.id), el('span', `pill ch-${s.state}`, t(CH_LABEL[s.state])));
+  const part = (k, v) => { if (!v) return; const d = el('span', 'pk-field'); d.append(el('b', null, `${t(k)}: `), String(v)); info.append(d); };
+  part('chNeed', s.need);
+  part('chWhy', s.why);
+  if (s.current || s.placeholder) part('chNow', [s.current, s.placeholder ? `(${t('chPlaceholder')})` : ''].filter(Boolean).join(' '));
+  if (s.pick) {
+    const c = candOf(s, s.pick.candidate);
+    const name = c?.title || s.pick.candidate;
+    if (s.pick.gone) info.append(el('span', 'slot-wait', tf('chGone', {c: name})));
+    else if (s.state === 'picked') info.append(el('span', 'slot-wait', tf('chWaitAgent', {c: name})));
+    const un = el('button', 'ghost small', t('chUnpick'));
+    un.onclick = () => pickChoice(s, null);
+    info.append(un);
+  }
+
+  const cards = el('div', 'pk-cards');
+  s.candidates.forEach((c, k) => cards.append(pickCard(s, c, k)));
+  if (!s.candidates.length) cards.append(el('div', 'empty', t('chNone')));
+  box.append(head, info, cards);
+}
+function pickCard(s, c, k) {
   const picked = s.pick?.candidate === c.id, settled = s.settled === c.id;
   const box = el('div', 'cand' + (picked ? ' picked' : '') + (settled ? ' settled' : ''));
   const th = el('div', 'thumb');
-  if (c.thumbUrl) th.style.backgroundImage = `url("${c.thumbUrl.replace(/"/g, '%22')}")`;
-  else if (c.kind === 'image' && c.previewUrl) th.style.backgroundImage = `url("${c.previewUrl.replace(/"/g, '%22')}")`;
-  else th.append(c.kind === 'audio' ? '♪' : c.kind || '—');
+  const u = thumbOf(c);
+  if (u) th.style.backgroundImage = cssUrl(u);
+  else th.append(el('span', 'kind', c.kind === 'audio' ? '♪' : c.kind || '—'));
+  if (k < 9) th.append(el('span', 'num', String(k + 1)));
   if (c.recommended) th.append(el('span', 'badge', t('chRecommended')));
+  if (settled) th.append(el('span', 'state', t('chSettled')));
   if (c.previewUrl) {
-    const pb = el('button', 'play', c.kind === 'image' ? '⤢' : '▶');
-    pb.title = t('chPreview');
+    const pb = el('span', 'play', c.kind === 'image' ? '⤢' : '▶');
     th.append(pb);
+    th.title = t('chPreviewInPlayer');
     th.onclick = () => openPreview(s, c);
+    // a video plays muted inside its card while the pointer is over it; nothing is written
+    if (c.kind === 'video') {
+      th.addEventListener('mouseenter', () => {
+        stopHover();
+        const v = el('video');
+        v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
+        v.src = c.previewUrl;
+        if (c.start) v.addEventListener('loadedmetadata', () => { v.currentTime = c.start; }, {once: true});
+        th.prepend(v);
+        hoverMedia = v;
+        v.play().catch(() => {});
+      });
+      th.addEventListener('mouseleave', () => { if (hoverMedia && hoverMedia.parentNode === th) stopHover(); });
+    }
   } else th.title = t('chNoPreview');
   box.append(th);
   const body = el('div', 'body');
-  const ttl = el('div', 'ttl');
-  highlight(ttl, c.title || c.id, S.search);
+  const ttl = el('div', 'ttl', c.title || c.id);
+  ttl.title = c.title || c.id;
   body.append(ttl);
-  if (c.facts?.length) body.append(el('div', 'facts', c.facts.join(' · ')));
-  if (c.note) body.append(el('div', 'cnote', c.note));
+  if (c.facts?.length) { const f = el('div', 'facts', c.facts.join(' · ')); f.title = f.textContent; body.append(f); }
+  if (c.note) { const n = el('div', 'cnote', c.note); n.title = c.note; body.append(n); }
   const row = el('div', 'row');
-  const pick = el('button', picked ? 'picked' : 'primary', picked ? t('chPickedBtn') : t('chPick'));
-  pick.onclick = () => pickChoice(s, picked ? null : c.id);
+  const pick = el('button', picked ? 'picked' : 'primary', picked ? t('chPickedBtn') : (k < 9 ? `${t('chPick')}  ${k + 1}` : t('chPick')));
+  pick.onclick = () => (picked ? pickChoice(s, null) : pickAndAdvance(s, c.id));
   row.append(pick);
   if (c.source && /^https?:\/\//.test(c.source)) {
     const a = el('a', null, `${t('chSource')} ↗`);
@@ -623,12 +738,21 @@ async function pickChoice(s, candidate) {
     if (S.previewing) closePreview();
     await loadChoices();
     await loadRound();
-  } catch (e) { toast(`${t('error')}: ${e.message}`, true); }
+    return true;
+  } catch (e) { toast(`${t('error')}: ${e.message}`, true); return false; }
+}
+// A pick made in the picker moves it on to the next spot still to pick; with none left it stays where it is.
+async function pickAndAdvance(s, candidate) {
+  const ok = await pickChoice(s, candidate);
+  if (!ok || S.picker !== s.id) return;
+  const n = nextOpen(s.id);
+  if (n) openPicker(n.id);
 }
 // The preview covers the player: the cut pauses at the spot, the candidate plays from its in-point, and closing it
 // leaves the cut where it was. Nothing is written by a preview.
 function openPreview(s, c) {
   const box = $('cpreview');
+  stopHover();
   S.player?.pause();
   S.player?.seek(s.t);
   box.textContent = '';
@@ -637,7 +761,7 @@ function openPreview(s, c) {
   const picked = s.pick?.candidate === c.id;
   if (!picked) {
     const pb = el('button', 'primary', t('chPickThis'));
-    pb.onclick = () => pickChoice(s, c.id);
+    pb.onclick = () => pickAndAdvance(s, c.id);
     bar.append(pb);
   }
   const x = el('button', 'ghost', '✕');
@@ -665,12 +789,9 @@ function closePreview() {
   S.previewing = null;
 }
 function showSlot(s) {
-  S.chExpanded.add(s.id);
   if (S.chFilter !== 'all' && S.chFilter !== s.state) S.chFilter = 'all';
   switchTab('choices');
-  renderChoices();
-  const card = document.querySelector(`.slot[data-id="${CSS.escape(s.id)}"]`);
-  if (card) { card.scrollIntoView({block: 'nearest'}); card.classList.add('here'); setTimeout(() => card.classList.remove('here'), 1500); }
+  openPicker(s.id, {seek: false});
 }
 
 // ------------------------------------------------------------------------------------------------ timeline
@@ -752,6 +873,7 @@ function drawTimeline() {
       g.globalAlpha = s.state === 'settled' || s.state === 'none' ? 0.55 : 0.9;
       g.fillRect(x0, y0, x1 - x0, y1 - y0);
       g.globalAlpha = 1;
+      if (s.id === S.picker) { g.strokeStyle = col('--text'); g.lineWidth = 2; g.strokeRect(x0 + 1, y0 - 1, x1 - x0 - 2, y1 - y0 + 2); }
       if (x1 - x0 > 28) {
         g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip();
         g.fillStyle = '#000'; g.fillText(s.label || s.id, x0 + 3, (y0 + y1) / 2 + 0.5);
@@ -943,6 +1065,17 @@ function keys(e) {
   const p = S.player;
   if (!p) return;
   const k = e.key;
+  // the picker: 1-9 picks a candidate of the open spot, Up/Down moves to the previous / next spot
+  if (S.picker && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const s = S.choices.find((x) => x.id === S.picker);
+    if (s && /^[1-9]$/.test(k)) {
+      e.preventDefault();
+      const c = s.candidates[+k - 1];
+      if (c && s.pick?.candidate !== c.id) pickAndAdvance(s, c.id);
+      return;
+    }
+    if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); stepPicker(k === 'ArrowUp' ? -1 : 1); return; }
+  }
   if (k === ' ' && S.previewing) { e.preventDefault(); const m = $('cpreview').querySelector('video, audio'); if (m) (m.paused ? m.play() : m.pause()); }
   else if (k === ' ') { e.preventDefault(); p.playing() ? p.pause() : playOn(); }
   else if (k === 'n' || k === 'N') { e.preventDefault(); openComposer(); }
@@ -955,7 +1088,7 @@ function keys(e) {
   } else if (k === 'l' || k === 'L') { S.loop = !S.loop; $('loopbtn').classList.toggle('on', S.loop); }
   else if (k === '/') { e.preventDefault(); $('search').focus(); }
   else if (k === '?') $('help').showModal();
-  else if (k === 'Escape') { if (S.previewing) closePreview(); else { S.sel = null; updateSel(); drawTimeline(); } }
+  else if (k === 'Escape') { if (S.previewing) closePreview(); else if (S.picker) closePicker(); else { S.sel = null; updateSel(); drawTimeline(); } }
 }
 
 // ------------------------------------------------------------------------------------------------ static text

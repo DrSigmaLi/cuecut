@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.10 (2026-12-05)
+
+- **Choices: a picker under the timeline.** The candidates of a spot no longer sit two to a row in the side
+  panel. A click on a spot (in the Choices tab or on its lane) opens one wide strip under the timeline: a chip
+  for every spot coloured by state, what the spot needs and what the cut uses now, and its candidates as large
+  cards side by side. Hovering a video card plays it muted in the card; a click on the picture previews it over the
+  player at the spot, as before. Pick, or the digit key `1`-`9`, records the choice and moves on to the next spot
+  still to pick; `↑` `↓` step through the spots and `Esc` closes the picker. The side panel lists the spots with
+  small thumbnails, and **Pick one by one** opens the picker on the first spot to pick. The offer format, the
+  API and the CLI are unchanged.
+
 ## 0.2.9 (2026-12-05)
 
 - **Hub: an Overview tab, first in the bar.** Every project as one row of its workflow: a box for each step a

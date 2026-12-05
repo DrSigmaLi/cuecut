@@ -20,6 +20,7 @@ const STR = {
       ['[  ]', 'previous / next line'], ['L', 'loop the current line or the selection'], ['/', 'search'],
       ['Esc', 'close / clear selection'], ['Click or drag on the timeline', 'move the playhead and open the note bar there (Note on seek); type to write the note, while it is empty Space and ← → still play and step'],
       ['Shift + drag', 'select a range (the note bar opens on it)'], ['Enter', 'add the note  (Shift+Enter: new line)'],
+      ['1 – 9', 'in the picker: pick that candidate and go to the next spot'], ['↑ ↓', 'in the picker: previous / next spot'],
     ],
     lang: '中文', paused: 'Paused: the window lost focus', error: 'Error', suggestLabel: 'suggest', from: 'from',
     filesWatched: 'The page reloads by itself when the media, subtitles or notes change on disk.',
@@ -41,6 +42,10 @@ const STR = {
     chClose: 'Close preview', chNoPreview: 'No preview for this candidate', chPickThis: 'Pick this',
     handBackItems: 'Hand back {n} to the agent', approveBlockedChoices: '{n} choice(s) to pick or not in the cut yet',
     chProblem: 'Offer file',
+    chPickerOpen: 'Pick one by one', chPickerClose: 'Close the picker (Esc)', chPrevSpot: 'Previous spot (↑)',
+    chNextSpot: 'Next spot (↓)', chLeft: '{n} to pick', chAllPicked: 'nothing left to pick',
+    chPickerKeys: '1–9 pick · ↑↓ spot · click a picture to watch it in the player · Esc close',
+    chPreviewInPlayer: 'Watch in the player (hover plays it here, muted)',
   },
   zh: {
     notes: '标注', cues: '台词', stats: '语速', search: '搜索台词和标注（/）',
@@ -61,6 +66,7 @@ const STR = {
       ['[  ]', '上一句 / 下一句'], ['L', '循环当前句或选区'], ['/', '搜索'],
       ['Esc', '关闭 / 清除选区'], ['在时间轴上点击或拖动', '移动播放位置，并在那里打开标注栏（拖动后标注）；直接打字即写标注，标注栏为空时空格和 ← → 仍控制播放'],
       ['Shift + 拖动', '选择区间（标注栏标注这个区间）'], ['Enter', '确认标注（Shift+Enter 换行）'],
+      ['1 – 9', '挑选栏里：选这个候选，并跳到下一处'], ['↑ ↓', '挑选栏里：上一处 / 下一处'],
     ],
     lang: 'English', paused: '窗口失去焦点，已暂停', error: '错误', suggestLabel: '改为', from: '原文',
     filesWatched: '媒体、字幕或标注在磁盘上改变时，页面会自动重新载入。',
@@ -82,6 +88,10 @@ const STR = {
     chClose: '关闭预览', chNoPreview: '这个候选没有预览', chPickThis: '选这个',
     handBackItems: '本轮标完 · 交回 {n} 项', approveBlockedChoices: '还有 {n} 处候选未选或未放进片子',
     chProblem: '候选文件',
+    chPickerOpen: '逐个挑选', chPickerClose: '关闭挑选栏（Esc）', chPrevSpot: '上一处（↑）',
+    chNextSpot: '下一处（↓）', chLeft: '还有 {n} 处待选', chAllPicked: '已全部选完',
+    chPickerKeys: '1–9 选择 · ↑↓ 换一处 · 点图片在播放器里看 · Esc 关闭',
+    chPreviewInPlayer: '在播放器里看（悬停时在这里静音播放）',
   },
 };
 

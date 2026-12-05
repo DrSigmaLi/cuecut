@@ -249,6 +249,12 @@ candidates. **Preview** plays a candidate over the player from `start`; **Pick**
 like an open note, and `cuecut notes <folder> wait` lists it as `PICK B03 -> lib:1042`; the agent puts the file
 into the cut and writes `"settled": "lib:1042"` on the spot. **Approve** waits until no spot is open or picked.
 
+A click on a spot, in the tab or on its lane, opens the **picker** under the timeline: that spot's candidates large
+and side by side, with what it needs and what the cut uses now. Hovering a video card plays it muted in the card; a
+click on the picture previews it over the player at the spot. **Pick**, or the digit key `1`-`9`, records the
+choice and moves to the next spot still to pick; `↑` `↓` step through the spots, `Esc` closes the picker.
+**Pick one by one** in the tab opens it on the first spot to pick.
+
 `thumb` and `preview` are an http(s) URL, a path inside the folder (or its root), or an absolute path inside a
 **choice folder**: `"choice_dirs": ["/media/library"]` in `~/.cuecut/config.json`, or in review.json once the folder
 is trusted (`cuecut trust <folder>`), since a folder from someone else must not expose your disk.
