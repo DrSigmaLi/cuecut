@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 (2026-12-06)
+
+- **A hub provider can run your whole production desk.** `cuecut hub` loads the provider when it starts and calls
+  its `start()` once (and `stop()` at the end), so a provider can keep its own background work running. Every GET
+  or POST the hub does not answer itself goes to the provider's `http(request)`, which can serve its own pages,
+  frames for extra tabs and JSON. A provider's `manifest()` adds `labels` and `defaults`. Two home-config keys:
+  `"changes": "local"` refuses every POST from another device, and `"local_resources": false` leaves the built-in
+  machine card out of Resources (docs/HUB.md, "Provider"). Nothing changes for a hub without a provider.
+
 ## 0.2.13 (2026-12-05)
 
 - **Overview: who is responsible, and the date.** A server may send `owners` (agents, each with a colour) and a

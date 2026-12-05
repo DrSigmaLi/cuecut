@@ -162,7 +162,44 @@ class Provider:
     def action(self, body: dict) -> dict: ...    # /hub/api/action, for anything the reference server does not own
     def resources(self) -> list[dict]: ...       # cards appended to /hub/api/resources
     def extra_tabs(self) -> list[dict]: ...      # [{key, label, url, scripts}], shown as frames
+    def manifest(self) -> dict: ...              # {title, lang, labels, defaults} for /hub/api/manifest
+    def http(self, request: dict) -> dict | None: ...  # any other request to the hub (since 0.3.0)
+    def start(self) -> None: ...                 # when the hub starts (since 0.3.0)
+    def stop(self) -> None: ...                  # when the hub ends (since 0.3.0)
 ```
+
+`manifest()`: its `labels` and `defaults` go into the manifest; its `title` and `lang` are used when the home
+config's `hub` does not set them.
+
+**Background work.** `cuecut hub` loads the provider when it starts, not on the first request, and calls `start()`
+once; `stop()` is called when the hub ends. Start your own threads in `start()` (a poll, a queue, a periodic check)
+and make them daemon threads. A provider the home config names while the hub runs is started when it is loaded,
+and the one it replaces is stopped. An error in either is printed and does not stop the hub.
+
+**Your own routes.** Every GET or POST the hub does not answer itself goes to `http(request)`, after the LAN gate:
+
+| `request` key | value |
+|---|---|
+| `method` | `GET` or `POST` |
+| `path` | the path, unquoted (`/team/report.html`) |
+| `query` | the raw query string, without `?` |
+| `headers` | the request headers, as a dict |
+| `body` | the request body as bytes; `b""` for a GET |
+| `local` | true when the request comes from this machine |
+
+Answer `None` to decline (the hub answers 404), or `{status, headers, body}`: `status` defaults to 200; `body` is
+bytes, a str (sent as `text/plain` unless `headers` names a type) or a dict or list (sent as JSON). A redirect is
+`{"status": 302, "headers": {"Location": "/somewhere"}}`. The hub's own routes always come first, so a provider
+cannot replace them; keep yours under a prefix of your own. An `http()` that raises is logged and answered 404.
+
+**Home config keys for the hub** (the `hub` object of `~/.cuecut/config.json`):
+
+| key | meaning |
+|---|---|
+| `provider` | `"module:attr"` or `"path/to/file.py:attr"` |
+| `title`, `lang` | the page's title and default language |
+| `changes` | `"local"`: every POST from another device is refused with 403 (actions, Stop, and a provider's own POST routes); reads stay open behind the LAN token |
+| `local_resources` | `false`: Resources leaves out the built-in card of this machine, for a provider whose cards already show it |
 
 An extra tab is a frame whose page runs no scripts. `scripts: true` lets it run them (and submit forms, open
 popups, download), for a page that is an application, such as another local tool; the frame then fills the window.

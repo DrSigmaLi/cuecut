@@ -11,7 +11,9 @@ again on the next visit. The hub's liveness probe sends X-CueCut-Probe so it doe
 
 Routes: /  the hub page;  /hub/api/list;  /hub/open/<key>;  POST /hub/api/remove {key};  POST /hub/api/stop {key};
 and the hub protocol the page reads (docs/HUB.md, hubproto.py): /hub/api/manifest, tasks, progress, item, doc,
-pages, resources and POST /hub/api/action.
+pages, resources and POST /hub/api/action. Any other GET or POST goes to the provider's http() (404 when it
+declines); the provider is started when the hub starts and stopped when it ends. With `"changes": "local"` in the
+home config's "hub", every POST from another device is refused (403).
 
 The page (web/hub.html) has four tabs, Tasks, Progress, Pages and Resources, and a detail panel; it reads only the
 hub protocol (docs/HUB.md). Here Tasks splits the folders by whose move it is: To do (`needs_you`, the reviewer's
@@ -323,15 +325,40 @@ def make_hub_server(hub: Hub, port: int) -> ThreadingHTTPServer:
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            self.send_json({"error": "not found"}, 404)
+            if not self.provider_route(b""):
+                self.send_json({"error": "not found"}, 404)
+
+        def provider_route(self, body: bytes) -> bool:
+            """Hand a request the hub does not answer itself to the provider's http(); False when it declined."""
+            u = urlparse(self.path)
+            res = hubproto.http({"method": self.command, "path": unquote(u.path), "query": u.query,
+                                 "headers": {k: v for k, v in self.headers.items()}, "body": body,
+                                 "local": lan_gate.is_local(self)})
+            if res is None:
+                return False
+            self.send_response(res["status"])
+            for k, v in res["headers"].items():
+                if k.lower() not in ("content-length", "connection", "transfer-encoding"):
+                    self.send_header(k, v)
+            self.send_header("Content-Length", str(len(res["body"])))
+            if not any(k.lower() == "cache-control" for k in res["headers"]):
+                self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(res["body"])
+            return True
 
         def do_POST(self):
             if not lan_gate.admit(self, hub.token):
                 return
+            if hubproto.changes_local() and not lan_gate.is_local(self):
+                self.close_connection = True  # the body is not read
+                return self.send_json({"error": "changes are accepted from this machine only"}, 403)
             path = urlparse(self.path).path
-            if path not in ("/hub/api/remove", "/hub/api/stop", "/hub/api/action"):
-                return self.send_json({"error": "not found"}, 404)
             n = int(self.headers.get("Content-Length") or 0)
+            if path not in ("/hub/api/remove", "/hub/api/stop", "/hub/api/action"):
+                if not self.provider_route(self.rfile.read(n) if n else b""):
+                    self.send_json({"error": "not found"}, 404)
+                return
             try:
                 body = json.loads(self.rfile.read(n) or b"{}")
                 key = body.get("key", "")
@@ -359,9 +386,13 @@ def run(port: int, pool: tuple[int, int], lan: bool, idle_exit: int) -> None:
     if lan:
         for ip in lan_gate.addresses():
             print(f"  http://{ip}:{port}/?token={hub.token}", flush=True)
+    hubproto.start()  # the provider's background work, once the address is bound
+    if hubproto.provider_error():
+        print(f"  {hubproto.provider_error()}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        hubproto.stop()
         srv.server_close()

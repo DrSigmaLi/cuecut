@@ -4,12 +4,18 @@ can add to it.
 Built from the register's rows (hub.Hub.listing): Tasks from each folder's round, Pages from the folders, Resources
 from this machine. Progress, the detail panel, documents and actions come only from a provider named in the home
 config (`"hub": {"provider": "module:attr"}` or `"path/to/file.py:attr"`), which runs in this process like a hook.
+
+Since 0.3.0 a provider may also run its own background work (`start()` when the hub starts, `stop()` when it ends),
+answer any request the hub does not answer itself (`http(request)`), and add labels and defaults to the manifest
+(`manifest()`). In the home config, `"changes": "local"` refuses every POST from another device, and
+`"local_resources": false` leaves the built-in card of this machine out of Resources.
 """
 from __future__ import annotations
 
 import ctypes
 import importlib
 import importlib.util
+import json
 import os
 import shutil
 import socket
@@ -31,7 +37,7 @@ def zh(en: str, zh_: str) -> dict:
 
 
 # ---------------------------------------------------------------- provider
-_provider = {"spec": None, "obj": None, "error": ""}
+_provider = {"spec": None, "obj": None, "error": "", "started": False}
 _plock = threading.Lock()
 
 
@@ -52,26 +58,64 @@ def provider():
     with _plock:
         if spec == _provider["spec"]:
             return _provider["obj"]
-        _provider.update(spec=spec, obj=None, error="")
-        if not spec:
-            return None
+        old, started = _provider["obj"], _provider["started"]
+        obj = _load(spec)
+    if started:  # the home config named another provider while the hub runs
+        _lifecycle(old, "stop")
+        _lifecycle(obj, "start")
+    return obj
+
+
+def _load(spec) -> object | None:
+    """Load the provider `spec` names into _provider (the caller holds _plock)."""
+    _provider.update(spec=spec, obj=None, error="")
+    if not spec:
+        return None
+    try:
+        target, _, attr = str(spec).rpartition(":")
+        if not target:
+            raise ValueError('expected "module:attr" or "path/to/file.py:attr"')
+        if target.endswith(".py") or os.sep in target or "/" in target:
+            path = Path(os.path.expanduser(target)).resolve()
+            m_spec = importlib.util.spec_from_file_location(f"cuecut_hub_provider_{abs(hash(path))}", path)
+            mod = importlib.util.module_from_spec(m_spec)
+            m_spec.loader.exec_module(mod)
+        else:
+            mod = importlib.import_module(target)
+        obj = getattr(mod, attr)
+        _provider["obj"] = obj() if isinstance(obj, type) else obj
+    except Exception as e:  # noqa: BLE001
+        _provider["error"] = f"hub provider {spec}: {type(e).__name__}: {e}"
+        print(_provider["error"], file=sys.stderr)
+    return _provider["obj"]
+
+
+def _lifecycle(obj, name: str) -> None:
+    """obj.<name>() when it has one; an error is printed, never raised: a provider that fails to start or stop does
+    not take the hub down."""
+    fn = getattr(obj, name, None) if obj is not None else None
+    if callable(fn):
         try:
-            target, _, attr = str(spec).rpartition(":")
-            if not target:
-                raise ValueError('expected "module:attr" or "path/to/file.py:attr"')
-            if target.endswith(".py") or os.sep in target or "/" in target:
-                path = Path(os.path.expanduser(target)).resolve()
-                m_spec = importlib.util.spec_from_file_location(f"cuecut_hub_provider_{abs(hash(path))}", path)
-                mod = importlib.util.module_from_spec(m_spec)
-                m_spec.loader.exec_module(mod)
-            else:
-                mod = importlib.import_module(target)
-            obj = getattr(mod, attr)
-            _provider["obj"] = obj() if isinstance(obj, type) else obj
+            fn()
         except Exception as e:  # noqa: BLE001
-            _provider["error"] = f"hub provider {spec}: {type(e).__name__}: {e}"
-            print(_provider["error"], file=sys.stderr)
-        return _provider["obj"]
+            print(f"hub provider {name}: {type(e).__name__}: {e}", file=sys.stderr)
+
+
+def start() -> None:
+    """Called once when the hub starts: load the provider now rather than on the first request, and call its
+    start(). A provider the home config names later is started when it is loaded."""
+    with _plock:
+        _provider["started"] = True
+    _lifecycle(provider(), "start")
+
+
+def stop() -> None:
+    """Called when the hub ends: the provider's stop()."""
+    with _plock:
+        started, obj = _provider["started"], _provider["obj"]
+        _provider["started"] = False
+    if started:
+        _lifecycle(obj, "stop")
 
 
 def provider_error() -> str:
@@ -92,11 +136,23 @@ def call(name: str, *args, default=None):
 
 
 # ---------------------------------------------------------------- routes
+def changes_local() -> bool:
+    """The home config's `"changes": "local"`: a POST is accepted from this machine only."""
+    return hub_config().get("changes") == "local"
+
+
 def manifest() -> dict:
+    """The config's title and lang win over the provider's manifest(); the provider adds labels and defaults."""
     hc = hub_config()
-    out = {"protocol": PROTOCOL, "title": hc.get("title") or "CueCut hub", "lang": hc.get("lang") or "",
+    own = call("manifest", default=None)
+    own = own if isinstance(own, dict) else {}
+    out = {"protocol": PROTOCOL, "title": hc.get("title") or own.get("title") or "CueCut hub",
+           "lang": hc.get("lang") or own.get("lang") or "",
            "tabs": (["flow"] if callable(getattr(provider(), "flow", None)) else []) + ["tasks", "progress", "pages", "resources"],
            "extra_tabs": call("extra_tabs", default=[]) or []}
+    for k in ("labels", "defaults"):
+        if isinstance(own.get(k), dict):
+            out[k] = own[k]
     if provider_error():
         out["error"] = provider_error()
     return out
@@ -175,7 +231,7 @@ def pages(rows: list[dict]) -> dict:
 
 
 def resources() -> dict:
-    cards = [local_card()]
+    cards = [] if hub_config().get("local_resources") is False else [local_card()]
     cards += [c for c in (call("resources", default=[]) or []) if isinstance(c, dict)]
     return {"cards": cards}
 
@@ -193,6 +249,37 @@ def doc(id_: str, name: str) -> dict:
 def action(body: dict) -> dict:
     v = call("action", body, default=None)
     return v if isinstance(v, dict) else {"error": f"no handler for action {body.get('action')!r}"}
+
+
+def http(request: dict) -> dict | None:
+    """The provider's answer to a request the hub does not answer itself, as {status, headers, body} with body in
+    bytes; None when there is no provider or no http(), when it declined (None), or when it raised.
+
+    `request` is {method, path, query, headers, body, local}: path unquoted, query the raw query string, body the
+    request's bytes (b"" for a GET), local true when the request comes from this machine. The provider answers
+    {status (default 200), headers, body}, body as bytes, str (text/plain) or a dict or list (JSON)."""
+    v = call("http", request, default=None)
+    if not isinstance(v, dict):
+        return None
+    body = v.get("body", b"")
+    headers = {str(k): str(x) for k, x in (v.get("headers") or {}).items()}
+    if isinstance(body, (dict, list)):
+        body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        headers.setdefault("Content-Type", "application/json; charset=utf-8")
+    elif isinstance(body, str):
+        body = body.encode("utf-8")
+        headers.setdefault("Content-Type", "text/plain; charset=utf-8")
+    elif body is None:
+        body = b""
+    elif not isinstance(body, (bytes, bytearray)):
+        print(f"hub provider http: a body must be bytes, str, dict or list, not {type(body).__name__}", file=sys.stderr)
+        return {"status": 500, "headers": {"Content-Type": "text/plain; charset=utf-8"},
+                "body": b"the hub provider answered with a body of the wrong type\n"}
+    try:
+        status = int(v.get("status") or 200)
+    except (TypeError, ValueError):
+        status = 500
+    return {"status": status, "headers": headers, "body": bytes(body)}
 
 
 def progress() -> dict:

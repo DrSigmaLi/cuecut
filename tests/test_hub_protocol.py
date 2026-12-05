@@ -16,7 +16,9 @@ from test_core import write_wav
 DEMO = Path(__file__).resolve().parents[1] / "examples" / "hub_provider.py"
 
 
-class HubProtocolTest(unittest.TestCase):
+class HubServer(unittest.TestCase):
+    """A real hub on a free port, in a scratch home with one ready folder. No tests of its own."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
@@ -52,6 +54,8 @@ class HubProtocolTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
 
+
+class HubProtocolTest(HubServer):
     def provide(self, spec):
         (self.home / "config.json").write_text(json.dumps({"hub": {"title": "T", "provider": spec}}), encoding="utf-8")
 
@@ -97,6 +101,122 @@ class HubProtocolTest(unittest.TestCase):
         self.provide(f"{self.home / 'missing.py'}:P")
         with mock.patch("sys.stderr"):
             self.assertIn("hub provider", self.get("/hub/api/manifest")["error"])
+
+
+ROUTES = '''
+import json
+from pathlib import Path
+HOME = Path(__file__).parent
+
+class P:
+    def start(self):
+        (HOME / "started").write_text("1")
+    def stop(self):
+        (HOME / "stopped").write_text("1")
+    def manifest(self):
+        return {"title": "from provider", "labels": {"number": "No."}, "defaults": {"hidden_tabs": ["resources"]}}
+    def resources(self):
+        return [{"title": "queue"}]
+    def http(self, req):
+        if req["path"] == "/x/text":
+            return {"body": "hello " + req["query"]}
+        if req["path"] == "/x/json":
+            return {"status": 201, "body": {"local": req["local"], "method": req["method"]}}
+        if req["path"] == "/x/echo":
+            return {"body": req["body"], "headers": {"Content-Type": "application/octet-stream"}}
+        if req["path"] == "/x/go":
+            return {"status": 302, "headers": {"Location": "/elsewhere"}}
+        if req["path"] == "/x/bad":
+            return {"body": 42}
+        if req["path"] == "/x/raise":
+            raise RuntimeError("boom")
+        return None
+'''
+
+
+class ProviderRoutesTest(HubServer):
+    """0.3.0: start and stop, http() for every other request, the manifest merge, changes from this machine only,
+    and Resources without the built-in card."""
+
+    def provide(self, spec, **hub_cfg):
+        (self.home / "config.json").write_text(json.dumps({"hub": {"provider": spec, **hub_cfg}}), encoding="utf-8")
+
+    def raw(self, path, data=None):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=data,
+                                     method="POST" if data is not None else "GET")
+        opener = urllib.request.build_opener(NoRedirect)
+        try:
+            with opener.open(req, timeout=10) as r:
+                return r.status, dict(r.headers), r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, dict(e.headers), e.read()
+
+    def setUp(self):
+        super().setUp()
+        (self.home / "routes.py").write_text(ROUTES, encoding="utf-8")
+        self.spec = f"{self.home / 'routes.py'}:P"
+
+    def tearDown(self):
+        hubproto.stop()
+        super().tearDown()
+
+    def test_start_and_stop(self):
+        self.provide(self.spec)
+        hubproto.start()
+        self.assertTrue((self.home / "started").exists())  # loaded at start, before any request
+        hubproto.stop()
+        self.assertTrue((self.home / "stopped").exists())
+
+    def test_a_provider_named_later_is_started_when_loaded(self):
+        hubproto.start()  # no provider yet
+        self.provide(self.spec)
+        self.get("/hub/api/manifest")
+        self.assertTrue((self.home / "started").exists())
+
+    def test_http(self):
+        self.provide(self.spec)
+        self.assertEqual(self.raw("/x/text?a=1")[::2], (200, b"hello a=1"))
+        code, headers, body = self.raw("/x/json")
+        self.assertEqual((code, json.loads(body)), (201, {"local": True, "method": "GET"}))
+        self.assertTrue(headers["Content-Type"].startswith("application/json"))
+        self.assertEqual(self.raw("/x/echo", b"\x00\x01")[::2], (200, b"\x00\x01"))
+        code, headers, _ = self.raw("/x/go")
+        self.assertEqual((code, headers["Location"]), (302, "/elsewhere"))
+        self.assertEqual(self.raw("/x/none")[0], 404)  # declined
+        with mock.patch("sys.stderr"):
+            self.assertEqual(self.raw("/x/bad")[0], 500)
+            self.assertEqual(self.raw("/x/raise")[0], 404)
+        self.assertEqual(self.get("/hub/api/tasks")["buckets"]["todo"][0]["group"], "rounds")  # the hub's own first
+
+    def test_manifest_merge(self):
+        self.provide(self.spec)
+        m = self.get("/hub/api/manifest")
+        self.assertEqual((m["title"], m["labels"], m["defaults"]),
+                         ("from provider", {"number": "No."}, {"hidden_tabs": ["resources"]}))
+        self.provide(self.spec, title="mine")
+        self.assertEqual(self.get("/hub/api/manifest")["title"], "mine")  # the config wins
+
+    def test_changes_local(self):
+        self.provide(self.spec, changes="local")
+        self.assertEqual(self.raw("/x/echo", b"ok")[0], 200)  # this machine
+        with mock.patch("cuecut.lan_gate.is_local", return_value=False):
+            self.assertEqual(self.post("/hub/api/action", {"action": "x"})[0], 403)
+            self.assertEqual(self.raw("/x/echo", b"ok")[0], 403)
+            self.assertEqual(self.raw("/x/text")[0], 200)  # reads stay open
+        self.provide(self.spec)
+        with mock.patch("cuecut.lan_gate.is_local", return_value=False):
+            self.assertEqual(self.raw("/x/echo", b"ok")[0], 200)  # not set: as before
+
+    def test_local_resources_off(self):
+        self.provide(self.spec, local_resources=False)
+        self.assertEqual(self.get("/hub/api/resources")["cards"], [{"title": "queue"}])
+        self.provide(self.spec)
+        self.assertEqual(len(self.get("/hub/api/resources")["cards"]), 2)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
 
 
 if __name__ == "__main__":
