@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.12 (2026-12-05)
+
+- **A pick no longer jumps to the next spot.** Pick, the digit keys and Pick this in the preview record the choice
+  and leave the picker on the same spot, so the result can be checked there; `↑` `↓` or a chip move on.
+
 ## 0.2.11 (2026-12-05)
 
 - **The picker follows the playhead.** Moved into a spot that is still to pick and has more than one candidate (a

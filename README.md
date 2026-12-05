@@ -252,7 +252,7 @@ into the cut and writes `"settled": "lib:1042"` on the spot. **Approve** waits u
 A click on a spot, in the tab or on its lane, opens the **picker** under the timeline: that spot's candidates large
 and side by side, with what it needs and what the cut uses now. Hovering a video card plays it muted in the card; a
 click on the picture previews it over the player at the spot. **Pick**, or the digit key `1`-`9`, records the
-choice and moves to the next spot still to pick; `↑` `↓` step through the spots, `Esc` closes the picker.
+choice and leaves the picker on the spot; `↑` `↓` step through the spots, `Esc` closes the picker.
 **Pick one by one** in the tab opens it on the first spot to pick.
 
 The picker follows the playhead. Moved into a spot that is still to pick and has more than one candidate (by a drag,

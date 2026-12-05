@@ -508,7 +508,7 @@ function switchTab(name) {
 // Spots in the cut where the agent offers candidates (footage, a photo, a sound). The side panel lists the spots; a
 // click on one opens the picker under the timeline, where its candidates are shown large, side by side. Hovering a
 // card plays it muted in place, a click on the picture previews it over the player at the spot, and Pick (or the
-// digit key) records the choice and moves on to the next spot still to pick. The pick goes to the agent with the
+// digit key) records the choice; the picker stays on the spot. The pick goes to the agent with the
 // hand-back, and the agent puts it into the cut.
 const CH_STATES = ['open', 'picked', 'settled', 'none'];
 const CH_LABEL = {open: 'chOpen', picked: 'chPicked', settled: 'chSettled', none: 'chNone'};
@@ -632,11 +632,6 @@ function stepPicker(dir) {
   const s = list[i + dir];
   if (s) openPicker(s.id);
 }
-// After a pick: the next spot still to pick, after this one in time, then from the start.
-function nextOpen(fromId) {
-  const list = slotsByTime(), i = list.findIndex((x) => x.id === fromId);
-  return [...list.slice(i + 1), ...list.slice(0, Math.max(0, i))].find((x) => x.state === 'open');
-}
 let hoverMedia = null;
 function stopHover() {
   if (!hoverMedia) return;
@@ -735,7 +730,7 @@ function pickCard(s, c, k) {
   if (c.note) { const n = el('div', 'cnote', c.note); n.title = c.note; body.append(n); }
   const row = el('div', 'row');
   const pick = el('button', picked ? 'picked' : 'primary', picked ? t('chPickedBtn') : (k < 9 ? `${t('chPick')}  ${k + 1}` : t('chPick')));
-  pick.onclick = () => (picked ? pickChoice(s, null) : pickAndAdvance(s, c.id));
+  pick.onclick = () => (picked ? pickChoice(s, null) : pickChoice(s, c.id));
   row.append(pick);
   if (c.source && /^https?:\/\//.test(c.source)) {
     const a = el('a', null, `${t('chSource')} ↗`);
@@ -760,13 +755,6 @@ async function pickChoice(s, candidate) {
     return true;
   } catch (e) { toast(`${t('error')}: ${e.message}`, true); return false; }
 }
-// A pick made in the picker moves it on to the next spot still to pick; with none left it stays where it is.
-async function pickAndAdvance(s, candidate) {
-  const ok = await pickChoice(s, candidate);
-  if (!ok || S.picker !== s.id) return;
-  const n = nextOpen(s.id);
-  if (n) openPicker(n.id);
-}
 // The preview covers the player: the cut pauses at the spot, the candidate plays from its in-point, and closing it
 // leaves the cut where it was. Nothing is written by a preview.
 function openPreview(s, c) {
@@ -780,7 +768,7 @@ function openPreview(s, c) {
   const picked = s.pick?.candidate === c.id;
   if (!picked) {
     const pb = el('button', 'primary', t('chPickThis'));
-    pb.onclick = () => pickAndAdvance(s, c.id);
+    pb.onclick = () => pickChoice(s, c.id);
     bar.append(pb);
   }
   const x = el('button', 'ghost', '✕');
@@ -1092,7 +1080,7 @@ function keys(e) {
     if (s && /^[1-9]$/.test(k)) {
       e.preventDefault();
       const c = s.candidates[+k - 1];
-      if (c && s.pick?.candidate !== c.id) pickAndAdvance(s, c.id);
+      if (c && s.pick?.candidate !== c.id) pickChoice(s, c.id);
       return;
     }
     if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); stepPicker(k === 'ArrowUp' ? -1 : 1); return; }
