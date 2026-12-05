@@ -52,6 +52,10 @@ const STR = {
     confirmApproveBoard: 'Approve the whole board?\nThis records exactly the pictures shown now.',
     itemsAll: 'All', itemsNoted: 'With notes', itemsClear: 'Without notes', missingImage: 'picture not found',
     itemOk: 'passes', itemRedo: 'to redo',
+    pickHint: 'Pick {n} in rank order with Pick; a note on an item goes with it. Approve records the picks; hand back asks for changes by the notes.',
+    pickThis: 'Pick', pickedRank: 'Picked #{n}', pickEmpty: 'not picked yet', pickTray: 'Your {n} picks:',
+    pickedOf: '{n} of {k} picked', approvePicks: 'Approve these {n}', handBackPicks: 'Hand back for changes ({n} notes)',
+    confirmApprovePicks: 'Approve these {n} picks, in this order?',
   },
   zh: {
     notes: '标注', cues: '台词', stats: '语速', search: '搜索台词和标注（/）',
@@ -104,6 +108,10 @@ const STR = {
     confirmApproveBoard: '确认通过整板？\n会记录现在显示的这些画面。',
     itemsAll: '全部', itemsNoted: '有标注', itemsClear: '无标注', missingImage: '找不到这张图',
     itemOk: '通过', itemRedo: '重做',
+    pickHint: '按名次点「选」选出 {n} 个；写在某项上的标注跟着它走。「确认」记录选择；「按备注修改」把标注交回去改。',
+    pickThis: '选', pickedRank: '已选 #{n}', pickEmpty: '未选', pickTray: '你的 {n} 个选择：',
+    pickedOf: '已选 {n}/{k}', approvePicks: '确认这 {n} 个', handBackPicks: '按备注修改（{n} 条）',
+    confirmApprovePicks: '按这个顺序确认这 {n} 个？',
   },
 };
 

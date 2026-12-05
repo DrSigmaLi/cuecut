@@ -71,6 +71,19 @@ class RoundStore:
         self.gates: Callable[[str, str], tuple[str, int | None, str] | None] | None = None
         # set by api.Folder: the choices (choices.py) of the folder, or None when it offers none
         self.choices = None
+        # set by api.Folder: the ranked picks (ranked.py) of a folder in pick mode, or None
+        self.ranked = None
+
+    def _pick_state(self) -> dict | None:
+        if not self.ranked:
+            return None
+        return {"count": self.ranked.count, "picks": self.ranked.get()}
+
+    def _picks_with_notes(self, picks: list[str]) -> list[dict]:
+        """The ranked picks as an approval records them: id, rank and the text of every note on that item."""
+        notes = self.notes.load()["notes"]
+        return [{"id": p, "rank": i, "notes": [n.get("text", "") for n in notes if n.get("cue") == p]}
+                for i, p in enumerate(picks, 1)]
 
     def _choice_counts(self) -> tuple[list[dict], dict]:
         if not self.choices:
@@ -151,6 +164,11 @@ class RoundStore:
         picks, cc = self._choice_counts()
         if hb:
             added += [p["slot"] for p in picks if p not in (hb.get("picks") or [])]
+        ps = self._pick_state()
+        if ps is not None:  # pick mode: Approve takes exactly `count` picks and does not wait for notes
+            allowed = turn != "approved" and len(ps["picks"]) == ps["count"] and bool(self._files())
+        else:
+            allowed = turn != "approved" and not active and not cc["open"] and not cc["picked"] and bool(self._files())
         return {
             "round": doc["round"], "turn": turn, "since": doc["since"],
             "handed_back": hb["at"] if hb else None, "taken": doc["taken"] if hb else None,
@@ -158,11 +176,12 @@ class RoundStore:
             "open_notes": len(active), "to_check": sum(1 for n in notes if n.get("status") == "done"),
             "total_notes": len(notes),
             "open_choices": cc["open"], "picked_choices": cc["picked"],
-            "approve_allowed": turn != "approved" and not active and not cc["open"] and not cc["picked"]
-            and bool(self._files()),
+            "approve_allowed": allowed,
             "approved": approved and {"at": approved["at"], "round": approved["round"],
                                       "cut": approved["signature"][:12], "current": current,
-                                      "files": [{"path": f["path"], "sha256": f["sha256"]} for f in approved["files"]]},
+                                      "files": [{"path": f["path"], "sha256": f["sha256"]} for f in approved["files"]],
+                                      **({"picks": approved["picks"]} if approved.get("picks") else {})},
+            **({"pick": ps} if ps is not None else {}),
         }
 
     def _gate(self, step: str, message: str = "") -> None:
@@ -188,6 +207,8 @@ class RoundStore:
             if doc["turn"] == "approved" and self._still_approved(doc["approved"]):
                 raise RoundError("this cut is approved; withdraw the approval before handing it back")
             active = self._active(self.notes.load()["notes"])
+            if self.ranked and not active:
+                raise RoundError("nothing to hand back: write a note on an item first (to approve the picks, Approve)")
             picks = self._choice_counts()[0]
             sig = self._signature(active, picks)
             if doc["turn"] == "agent" and doc["handback"] and doc["handback"]["signature"] == sig:
@@ -201,17 +222,22 @@ class RoundStore:
                     doc["handback"]["picks"] = picks
                 doc["taken"], doc["approved"] = None, None
                 self._save(doc)
+                ranked = self.ranked.get() if self.ranked else None
                 self.notes._event("HANDBACK", f"r{doc['round']}", f"open={len(active)}"
                                   + (f" picks={len(picks)}" if picks else ""), ev_kind="round.handback",
                                   rnd=doc["round"],
-                                  data={"open": doc["handback"]["open"], **({"picks": picks} if picks else {})})
+                                  data={"open": doc["handback"]["open"], **({"picks": picks} if picks else {}),
+                                        **({"ranked": ranked} if ranked is not None else {})})
                 made = True
         return self.state(), made
 
     def approve(self) -> dict:
-        """The reviewer accepts the cut as it is on disk now."""
+        """The reviewer accepts the cut as it is on disk now (in pick mode: the ranked picks, with their notes)."""
+        ranked = self.ranked.get() if self.ranked else None
+        if ranked is not None and len(ranked) != self.ranked.count:
+            raise RoundError(f"pick {self.ranked.count} item(s) before approving ({len(ranked)} picked)")
         active = self._active(self.notes.load()["notes"])
-        if active:
+        if active and ranked is None:
             ids = ", ".join(n["id"] for n in active[:6])
             raise RoundError(f"{len(active)} note(s) still open ({ids}); hand the round back and approve when "
                              "they are handled")
@@ -228,19 +254,26 @@ class RoundStore:
         with self.notes._locked():
             if self._stamps() != before:
                 raise RoundError("the cut changed while it was being approved; look at the new one and approve again")
-            if self._active(self.notes.load()["notes"]):
+            if ranked is None and self._active(self.notes.load()["notes"]):
                 raise RoundError("a note was opened while the cut was being approved")
+            if ranked is not None and self.ranked.get() != ranked:
+                raise RoundError("the picks changed while they were being approved; approve again")
             doc = self._load()
             files = [{**f, "sha256": hashes[f["path"]]} for f in before]
-            sig = hashlib.sha256("|".join(f"{f['path']}={f['sha256']}" for f in files).encode("utf-8")).hexdigest()
+            text = "|".join(f"{f['path']}={f['sha256']}" for f in files) + (f"|picks={','.join(ranked)}" if ranked else "")
+            sig = hashlib.sha256(text.encode("utf-8")).hexdigest()
             stamp = now_iso()
-            doc.update({"turn": "approved", "since": stamp, "handback": None, "taken": None,
-                        "approved": {"at": stamp, "round": doc["round"], "signature": sig, "files": files}})
+            approved = {"at": stamp, "round": doc["round"], "signature": sig, "files": files}
+            if ranked is not None:
+                approved["picks"] = self._picks_with_notes(ranked)
+            doc.update({"turn": "approved", "since": stamp, "handback": None, "taken": None, "approved": approved})
             self._save(doc)
-            self.notes._event("APPROVED", f"r{doc['round']}", f"cut={sig[:12]} files={len(files)}",
+            self.notes._event("APPROVED", f"r{doc['round']}", f"cut={sig[:12]} files={len(files)}"
+                              + (f" picks={','.join(ranked)}" if ranked else ""),
                               ev_kind="round.approved", rnd=doc["round"],
                               data={"signature": sig, "files": [{k: f[k] for k in ("path", "size", "sha256")}
-                                                                for f in files]})
+                                                                for f in files],
+                                    **({"picks": approved["picks"]} if ranked is not None else {})})
         return self.state()
 
     def reopen(self) -> dict:
@@ -315,6 +348,7 @@ def for_config(cfg, notes: NoteStore | None = None) -> RoundStore:
     def cut_files() -> list[Path]:
         r = cfg.remotion
         return [p for p in (cfg.media, cfg.audio, cfg.cues, r and r.entry, r and r.props) if p] \
-            + [p for it in cfg.items for p in it["images"]]  # board mode: every picture
+            + [p for it in cfg.items for p in it["images"]] \
+            + ([cfg.folder / "review.json"] if cfg.pick else [])  # board: every picture; pick: the items' text too
 
     return RoundStore(notes, cut_files, cfg.root)

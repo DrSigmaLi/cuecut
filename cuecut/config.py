@@ -38,6 +38,12 @@ The page shows the items one under another; a note is written on an item (its `c
 item's position). An item with no open note passes, and Approve passes the whole board; the approval records every
 image's sha256.
 
+Pick mode: a board whose review.json also names `"pick": {"count": 3, "ranked": true}` asks the reviewer to choose
+`count` of the items, in rank order (titles, covers, takes). An item may then have no image and carry `fields`
+([{label, value}] lines) and a `group` (a heading items are listed under). `"sizes": [240, 120]` also shows each
+item's first picture at those widths. Approve needs exactly `count` picks, is not held back by notes, and records the
+ranked picks with each pick's notes; a hand-back needs a note.
+
 `root` is for a review folder kept inside a larger project: the page plays and serves the project's files, while the
 notes, the round and the configuration stay in the review folder. Several review folders (one per language version,
 say) can then share one project, each with its own notes. `root` must be the review folder or one of its parents.
@@ -83,7 +89,9 @@ class Config:
     gates: list[dict] = field(default_factory=list)
     choices: Path | None = None  # the agent's offer file (choices.py); it may not exist yet
     choice_dirs: list[str] = field(default_factory=list)  # as review.json gives them; used only once trusted
-    items: list[dict] = field(default_factory=list)  # board mode: {id, label, sub, images: [Path]}
+    items: list[dict] = field(default_factory=list)  # board mode: {id, label, sub, group, fields, images: [Path]}
+    pick: dict | None = None  # pick mode: {count, ranked}
+    sizes: list[int] = field(default_factory=list)  # widths each item's first picture is also shown at
 
     def rel(self, p: Path | None) -> str | None:
         return p.relative_to(self.root).as_posix() if p else None
@@ -133,7 +141,15 @@ def load(folder: str | Path, **over) -> Config:
         nm = (root / r["node_modules"]).resolve() if r.get("node_modules") else None
         rem = Remotion(entry, props, nm)
 
-    items = board_items(root, doc.get("items"))
+    pick = pick_rule(doc.get("pick"))
+    items = board_items(root, doc.get("items"), pick=bool(pick))
+    if pick and not items:
+        raise ConfigError("pick needs items to pick from")
+    if pick and pick["count"] > len(items):
+        raise ConfigError(f"pick.count {pick['count']} is more than the {len(items)} items")
+    sizes = doc.get("sizes") or []
+    if not (isinstance(sizes, list) and all(isinstance(s, int) and 16 <= s <= 2000 for s in sizes)):
+        raise ConfigError("sizes must be a list of widths in pixels (16 to 2000)")
     media = inside(root, doc["media"], "media") if doc.get("media") else None
     if media is None and rem is None and not doc.get("cues") and not items:
         media = _newest(folder, VIDEO) or _newest(folder, AUDIO)
@@ -152,6 +168,7 @@ def load(folder: str | Path, **over) -> Config:
                  audio_offset=float(doc.get("audio_offset", 0) or 0), lang=doc.get("lang"), state_dir=state_dir,
                  remotion=rem)
     cfg.items = items
+    cfg.pick, cfg.sizes = pick, list(sizes)
     cfg.watched = [p for p in (media, audio, cues, rem and rem.props, rem and rem.entry, cfg_file) if p]
     cfg.watched += [p for it in items for p in it["images"]]
     cfg.hooks = entries(doc.get("hooks"), "hooks")
@@ -165,9 +182,10 @@ def load(folder: str | Path, **over) -> Config:
     return cfg
 
 
-def board_items(root: Path, raw) -> list[dict]:
-    """Check review.json's `items` (board mode): a list of {id, label?, sub?, images: [path, ...]}. An image may be
-    missing on disk (the page shows a gap); it must lie inside the root."""
+def board_items(root: Path, raw, pick: bool = False) -> list[dict]:
+    """Check review.json's `items` (board mode): a list of {id, label?, sub?, group?, fields?, images: [path, ...]}.
+    An image may be missing on disk (the page shows a gap); it must lie inside the root. With `pick` an item may have
+    no image (a text candidate) and carry `fields`, [{label, value}] lines shown under it."""
     if raw is None:
         return []
     if not isinstance(raw, list) or not raw:
@@ -183,15 +201,33 @@ def board_items(root: Path, raw) -> list[dict]:
         if iid in seen:
             raise ConfigError(f"{where}: id {iid!r} is used twice")
         seen.add(iid)
-        imgs = it.get("images")
-        if not (isinstance(imgs, list) and imgs and all(isinstance(x, str) for x in imgs)):
+        imgs = it.get("images", [] if pick else None)
+        if not (isinstance(imgs, list) and (imgs or pick) and all(isinstance(x, str) for x in imgs)):
             raise ConfigError(f"{where}: images must be a non-empty list of paths")
-        for k in ("label", "sub"):
+        for k in ("label", "sub", "group"):
             if it.get(k) is not None and not isinstance(it[k], str):
                 raise ConfigError(f"{where}: {k} must be a string")
+        fields = it.get("fields") or []
+        if not (isinstance(fields, list) and all(isinstance(f, dict) and isinstance(f.get("label", ""), str)
+                                                 and isinstance(f.get("value", ""), str) for f in fields)):
+            raise ConfigError(f"{where}: fields must be a list of {{label, value}} strings")
         out.append({"id": iid, "label": it.get("label") or iid, "sub": it.get("sub") or "",
+                    "group": it.get("group") or "",
+                    "fields": [{"label": f.get("label", ""), "value": f.get("value", "")} for f in fields],
                     "images": [inside(root, x, f"{where}.images") for x in imgs]})
     return out
+
+
+def pick_rule(raw) -> dict | None:
+    """review.json's `pick`: {"count": k (1 or more), "ranked": true}. None when the folder picks nothing."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ConfigError("pick must be an object: {\"count\": 3, \"ranked\": true}")
+    count = raw.get("count", 1)
+    if not (isinstance(count, int) and not isinstance(count, bool) and count >= 1):
+        raise ConfigError("pick.count must be a whole number, 1 or more")
+    return {"count": count, "ranked": bool(raw.get("ranked", True))}
 
 
 HOOK_KEYS = {"on", "run", "timeout"}

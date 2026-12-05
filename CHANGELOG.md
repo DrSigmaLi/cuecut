@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 (2026-12-06)
+
+- **Pick mode: choose k items in rank order.** A board whose `review.json` names `"pick": {"count": 3, "ranked": true}`
+  gives each item a **Pick** button and the page a tray of ranks (reorder with ↑ ↓, empty with ✕). Items may have no
+  picture and carry `fields` and a `group`; `"sizes": [240, 120]` shows each item's first picture small as well.
+  **Approve** needs exactly `count` picks, is not held back by notes, and records the ranked picks with each pick's
+  notes (`round()["approved"]["picks"]`, the `round.approved` event); a hand-back needs a note and carries the
+  ranking. The picks are `ranked.json` in the state folder, `POST /api/picks` (the reviewer's), `api.Folder.picks_ranked()`,
+  a new event `pick.ranked`, and `RANK` lines from `cuecut notes ... wait`. While approved they cannot change.
+  `examples/make_board_demo.py ... --pick` makes a demo (README, "Pick mode").
+
 ## 0.4.0 (2026-12-06)
 
 - **Board mode: review pictures before there is a cut.** A `review.json` with `items` (each an `id`, an optional

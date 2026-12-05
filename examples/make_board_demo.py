@@ -2,6 +2,7 @@
 
     python examples/make_board_demo.py board_demo
     cuecut serve board_demo
+    python examples/make_board_demo.py pick_demo --pick     # pick mode: six covers, pick three in rank order
 
 Standard library only: the pictures are gradients written as PNG by hand, nothing is downloaded.
 """
@@ -29,8 +30,28 @@ def png(path: Path, w: int, h: int, color) -> None:
     path.write_bytes(data)
 
 
+def pick_demo(out: Path) -> int:
+    """Pick mode: six cover candidates under two headings, each with a few lines, pick three in rank order."""
+    (out / "covers").mkdir(parents=True, exist_ok=True)
+    colors = [(90, 169, 255), (237, 197, 109), (199, 146, 234), (95, 174, 116), (224, 108, 108), (120, 200, 200)]
+    items = []
+    for i, c in enumerate(colors, 1):
+        cid = f"c{i:02d}"
+        png(out / "covers" / f"{cid}.png", 640, 360, c)
+        items.append({"id": cid, "label": f"#{i} Cover {cid}", "group": "Title A" if i <= 3 else "Title B",
+                      "fields": [{"label": "Direction", "value": ["close-up", "diagram", "contrast"][i % 3]},
+                                 {"label": "Words", "value": f"Big words {i}"}],
+                      "images": [f"covers/{cid}.png"]})
+    doc = {"title": "Demo covers", "items": items, "pick": {"count": 3, "ranked": True}, "sizes": [240, 120]}
+    (out / "review.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    print(f"wrote {out}: {len(items)} candidates, pick 3. Review it with: cuecut serve {out}")
+    return 0
+
+
 def main() -> int:
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "board_demo")
+    if "--pick" in sys.argv[2:]:
+        return pick_demo(out)
     (out / "frames").mkdir(parents=True, exist_ok=True)
     colors = [(90, 169, 255), (237, 197, 109), (199, 146, 234), (95, 174, 116)]
     labels = ["Opening", "The question", "A worked example", "Closing"]

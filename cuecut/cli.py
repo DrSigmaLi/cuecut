@@ -96,6 +96,11 @@ def cmd_notes(a) -> int:
                     print(_line(n))
                 for p in f.pending_picks():
                     print(f"PICK {p['slot']} -> {p['candidate']}")
+                for i, p in enumerate(f.picks_ranked(), 1):  # pick mode: the reviewer's ranking at the hand-back
+                    print(f"RANK {i} {p}")
+            elif f.ranked:
+                for p in (state.get("approved") or {}).get("picks") or []:
+                    print(f"RANK {p['rank']} {p['id']}" + (f"  notes: {' / '.join(p['notes'])}" if p["notes"] else ""))
             return 0
         if a.action == "choices":
             slots = f.choices()

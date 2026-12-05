@@ -65,6 +65,8 @@ python -m cuecut notes demo reply n0001 "v02 里音乐降了 4 dB" --done
 
 `review.json` 里写 `items`、不写 `media`，审的就是一组图，例如分镜的各帧：每项有 `id`、可选的 `label` 和 `sub`，以及一张或多张 `images`。页面把每项大图从上往下排，下面是它的标注和添加标注的输入框。标注写在某一项上（`cue` 是该项的 id，`cuecut notes ... list` 显示 `item f02`）。**没有未关闭标注的项即为通过**，「通过整板」通过全部，有未关闭的标注时不能通过。交回、`wait`、`reply`、`ready` 和 hub 与审片时一样，通过时记录每张图的 sha256。`python examples/make_board_demo.py board_demo` 可以生成一个试用。
 
+画面板再加上 `"pick": {"count": 3, "ranked": true}` 就是**挑选模式**：按名次选出三项（标题、封面、镜头）。这时一项可以没有图，带 `fields`（说明行）和 `group`（分组标题）；`"sizes": [240, 120]` 会把每项的第一张图再按这些宽度显示，检查缩小后是否还看得清。每项有「选」按钮，选中的进入页头下方的名次栏，可以用 ↑ ↓ 调顺序、✕ 撤掉。「确认这 3 个」需要正好选够三项，不受标注阻挡，并记录名次和每项上的标注；「按备注修改」把标注交回，至少要有一条。确认之后不能再改选择，先撤回确认。`python examples/make_board_demo.py pick_demo --pick` 可以生成一个试用。
+
 ## Remotion 模式
 
 ```json

@@ -147,6 +147,18 @@ board, and like a cut it is refused while a note is open. Hand back, `wait`, `re
 a cut, and the approval records every picture's sha256. A picture that is not on disk shows as a gap.
 `python examples/make_board_demo.py board_demo` makes one to try.
 
+### Pick mode: choose k, in rank order
+
+Add `"pick": {"count": 3, "ranked": true}` to a board and the reviewer chooses three items in rank order (titles,
+covers, takes). An item may then have no picture and carry `fields` (`[{"label": "Promise", "value": "..."}]`), and a
+`group` lists items under a heading. `"sizes": [240, 120]` also shows each item's first picture at those widths, to
+see whether it still reads small. Each item gets **Pick**; the picks form a tray of ranks under the header, reordered
+with ↑ ↓ and emptied with ✕. **Approve these 3** needs exactly three picks and is not held back by notes: it records
+the ranked picks with every pick's notes (`round()["approved"]["picks"]`, the `round.approved` event, and `RANK`
+lines from `cuecut notes ... wait`). **Hand back** asks for changes by the notes and needs at least one. While the
+picks are approved they cannot change; withdraw the approval first. `python examples/make_board_demo.py pick_demo
+--pick` makes one to try.
+
 ## Remotion mode
 
 ```json

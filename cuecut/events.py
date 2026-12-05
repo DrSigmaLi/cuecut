@@ -31,6 +31,7 @@ Kinds and their data:
     choice.picked    {"slot": id, "candidate": id, "previous": id or null, "label": "..."}
                      the reviewer picked a candidate for a spot in the cut (choices.py); the agent applies it
     choice.cleared   {"slot": id, "previous": id}                 the reviewer withdrew a pick
+    pick.ranked      {"picks": [item ids in rank order]}          pick mode: the reviewer's ranking changed (ranked.py)
 
 An approval that stops counting because a file changed writes no event: `cuecut notes <folder> round` shows it
 (`approved.current` is false). Follow the feed from a cursor (`cuecut notes <folder> tail --json --since <seq>`) to
@@ -57,6 +58,7 @@ KINDS = {
     "gate.failed": ("gate", "before", "exit", "output"),
     "choice.picked": ("slot", "candidate", "previous"),
     "choice.cleared": ("slot", "previous"),
+    "pick.ranked": ("picks",),
 }
 FILE = "events.jsonl"
 

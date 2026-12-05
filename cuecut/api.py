@@ -26,6 +26,7 @@ from . import choices as _choices
 from . import config as _config
 from . import events as _events
 from . import hooks as _hooks
+from . import ranked as _ranked
 from . import rounds as _rounds
 from .config import ConfigError
 from .notes import STATUSES, NoteError, NoteStore
@@ -48,6 +49,8 @@ class Folder:
         self.rounds = _rounds.for_config(cfg, self.store)
         self.picks = _choices.Choices(cfg, self.store)
         self.rounds.choices = self.picks if cfg.choices else None
+        self.ranked = _ranked.Ranked(cfg, self.store) if cfg.pick else None  # pick mode (ranked.py)
+        self.rounds.ranked = self.ranked
         _hooks.attach(self)
 
     # ------------------------------------------------------------------ what it is
@@ -112,6 +115,11 @@ class Folder:
         """The reviewer's picks the cut does not use yet: [{slot, candidate}]. Apply each, then write `settled`
         (the candidate id) on its slot in the offer file."""
         return self.picks.pending() if self.config.choices else []
+
+    def picks_ranked(self) -> list[str]:
+        """Pick mode (review.json `pick`): the item ids the reviewer picked, in rank order; [] otherwise. The ranked
+        picks an approval was given with, and each pick's notes, are in round()["approved"]["picks"]."""
+        return self.ranked.get() if self.ranked else []
 
     # ------------------------------------------------------------------ the round
     def round(self) -> dict:

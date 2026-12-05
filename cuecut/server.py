@@ -160,9 +160,11 @@ class App:
                 "mediaName": c.rel(c.media), "cues": c.rel(c.cues), "lang": c.lang,
                 "waveform": bool(c.audio), "folder": c.folder.name, "choices": bool(c.choices),
                 "untrusted": hooks.untrusted(c), "trustCmd": f'cuecut trust "{c.folder}"',
-                "items": [{"id": it["id"], "label": it["label"], "sub": it["sub"],
+                "items": [{"id": it["id"], "label": it["label"], "sub": it["sub"], "group": it.get("group", ""),
+                           "fields": it.get("fields", []),
                            "images": [self.file_url(p) if p.is_file() else None for p in it["images"]]}
-                          for it in c.items]}
+                          for it in c.items],
+                "pick": c.pick, "sizes": c.sizes}
 
     def state_payload(self) -> dict:
         c = self.cfg
@@ -170,6 +172,7 @@ class App:
                 "props": _stamp(c.remotion.props) if c.remotion else 0, "bundle": self.bundle_id,
                 "notes": self.store.version(), "round": self.rounds.version(),
                 "choices": self.folder.picks.version() if c.choices else 0, "error": self.error,
+                "ranked": self.folder.ranked.version() if self.folder.ranked else 0,
                 "stale": self.stale_payload()}
 
     def cues_payload(self) -> list:
@@ -318,6 +321,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(app.rounds.state(), head=head)
         if path == "/api/choices":
             return self.send_json(app.choices_payload(), head=head)
+        if path == "/api/picks":  # pick mode: the ranked picks
+            return self.send_json({"picks": app.folder.picks_ranked(), "count": (app.cfg.pick or {}).get("count", 0)},
+                                  head=head)
         if path.startswith("/choice-files/"):
             index, _, rel = path[len("/choice-files/"):].partition("/")
             p = choices.choice_file(choices.choice_dirs(app.cfg), index, rel)
@@ -339,6 +345,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_round()
         if urlparse(self.path).path == "/api/choices":
             return self._post_choice()
+        if urlparse(self.path).path == "/api/picks":
+            return self._post_picks()
         if urlparse(self.path).path != "/api/notes":
             return self.send_json({"error": "not found"}, 404)
         try:
@@ -387,6 +395,22 @@ class Handler(BaseHTTPRequestHandler):
         except NoteError as e:
             return self.send_json({"error": str(e)}, 400)
         self.send_json(slot)
+
+    def _post_picks(self):
+        """Pick mode: {"picks": [item ids in rank order]} replaces the ranked picks. The reviewer's, on the page."""
+        try:
+            b = self.read_json()
+            if not self.headers.get(REVIEWER_HEADER):
+                return self.send_json({"error": f"picking is done on the page, by the reviewer; the request lacks "
+                                                f"{REVIEWER_HEADER}"}, 403)
+            if not self.app.folder.ranked:
+                return self.send_json({"error": "this folder picks nothing (review.json names no `pick`)"}, 404)
+            st = self.app.rounds.state()
+            picks = self.app.folder.ranked.set(b.get("picks"), by=str(b.get("author") or "reviewer"),
+                                               approved=st["turn"] == "approved")
+        except NoteError as e:
+            return self.send_json({"error": str(e)}, 400)
+        self.send_json({"picks": picks, "count": self.app.folder.ranked.count})
 
     def _note_id(self):
         m = re.fullmatch(r"/api/notes/(n\d+)", urlparse(self.path).path)

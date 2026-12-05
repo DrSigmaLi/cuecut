@@ -5,7 +5,11 @@
 import {t, tf, toggleLang} from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
-const S = {cfg: null, state: {}, notes: [], round: null, filter: 'all', gate: ''};
+const S = {cfg: null, state: {}, notes: [], round: null, filter: 'all', gate: '', picks: []};
+// Pick mode (review.json `pick`): the reviewer picks `count` items in rank order. The tray under the header holds the
+// ranks; each item has a Pick button. Approve takes exactly `count` picks; a hand-back needs a note.
+const pickMode = () => !!S.cfg?.pick;
+const labelOf = (id) => (S.cfg?.items || []).find((it) => it.id === id)?.label || id;
 const ACTIVE = new Set(['open', 'doing']);
 
 async function api(path, opts = {}) {
@@ -47,12 +51,22 @@ function noteHtml(n) {
 // The pictures are drawn once per configuration (buildItems); a change of notes, filter or language updates each
 // item's badge, notes and field in place (renderItems), so the page keeps its scroll position and loaded pictures.
 function buildItems() {
+  let group = null;
   $('items').innerHTML = (S.cfg?.items || []).map((it, i) => {
     const imgs = it.images.map((u) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="" loading="lazy"></a>`
       : `<div class="board-missing muted" data-missing></div>`).join('');
-    return `<section class="board-item" data-item="${esc(it.id)}">
-      <header><strong>${esc(it.label)}</strong><span class="muted">${esc(it.sub)}</span><span class="badge"></span></header>
-      <div class="board-images">${imgs}</div>
+    const first = it.images.find(Boolean);
+    const sizes = first && (S.cfg.sizes || []).length
+      ? `<div class="board-sizes">${S.cfg.sizes.map((w) => `<figure><img src="${esc(first)}" alt="" style="width:${w}px"><figcaption class="muted">${w} px</figcaption></figure>`).join('')}</div>` : '';
+    const fields = (it.fields || []).length
+      ? `<dl class="board-fields">${it.fields.map((f) => `<dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd>`).join('')}</dl>` : '';
+    const head = it.group && it.group !== group ? `<h2 class="board-group">${esc(it.group)}</h2>` : '';
+    group = it.group || group;
+    return `${head}<section class="board-item" data-item="${esc(it.id)}">
+      <header><strong>${esc(it.label)}</strong><span class="muted">${esc(it.sub)}</span><span class="badge"></span>
+        ${pickMode() ? `<button class="pick-btn" data-pick="${esc(it.id)}"></button>` : ''}</header>
+      ${fields}
+      ${imgs ? `<div class="board-images">${imgs}</div>` : ''}${sizes}
       <div class="board-notes"></div>
       <form class="board-composer" data-item="${esc(it.id)}" data-index="${i}">
         <textarea rows="1"></textarea><button type="submit" class="primary"></button>
@@ -61,7 +75,8 @@ function buildItems() {
 }
 function renderItems() {
   const items = S.cfg?.items || [];
-  $('count').textContent = ` ${items.length} · ${t('itemRedo')} ${items.filter((it) => openOf(it.id)).length}`;
+  $('count').textContent = pickMode() ? ` ${items.length} · ${tf('pickedOf', {n: S.picks.length, k: S.cfg.pick.count})}`
+    : ` ${items.length} · ${t('itemRedo')} ${items.filter((it) => openOf(it.id)).length}`;
   for (const sec of $('items').querySelectorAll('.board-item')) {
     const id = sec.dataset.item, open = openOf(id), notes = notesOf(id);
     sec.hidden = !(S.filter === 'all' || (S.filter === 'noted') === notes.length > 0);
@@ -73,7 +88,48 @@ function renderItems() {
     sec.querySelector('textarea').placeholder = t('boardPlaceholder');
     sec.querySelector('.board-composer button').textContent = t('boardAdd');
     for (const m of sec.querySelectorAll('[data-missing]')) m.textContent = t('missingImage');
+    const pb = sec.querySelector('.pick-btn');
+    if (pb) {
+      const rank = S.picks.indexOf(id) + 1;
+      pb.textContent = rank ? tf('pickedRank', {n: rank}) : t('pickThis');
+      pb.className = 'pick-btn' + (rank ? ' on' : '');
+      pb.disabled = S.round?.turn === 'approved' || (!rank && S.picks.length >= S.cfg.pick.count);
+      sec.classList.toggle('picked', !!rank);
+      badge.hidden = true;  // in pick mode the pick, not pass/redo, is what an item shows
+    }
   }
+  renderTray();
+}
+function renderTray() {
+  const tray = $('tray');
+  tray.hidden = !pickMode();
+  if (!pickMode()) return;
+  const n = S.cfg.pick.count, locked = S.round?.turn === 'approved';
+  const slots = Array.from({length: n}, (_, i) => {
+    const id = S.picks[i];
+    if (!id) return `<div class="pick-slot empty"><span class="rk">${i + 1}</span><span class="muted">${esc(t('pickEmpty'))}</span></div>`;
+    return `<div class="pick-slot"><span class="rk">${i + 1}</span><strong>${esc(labelOf(id))}</strong>
+      ${locked ? '' : `<button class="ghost" data-move="${i}" data-dir="-1" ${i ? '' : 'disabled'}>↑</button>
+      <button class="ghost" data-move="${i}" data-dir="1" ${i < S.picks.length - 1 ? '' : 'disabled'}>↓</button>
+      <button class="ghost" data-unpick="${esc(id)}">✕</button>`}</div>`;
+  });
+  tray.innerHTML = `<span class="muted">${esc(tf('pickTray', {n}))}</span>${slots.join('')}`;
+}
+async function setPicks(picks) {
+  try {
+    const r = await fetch('/api/picks', {method: 'POST', body: JSON.stringify({picks}),
+      headers: {'Content-Type': 'application/json', 'X-CueCut-Reviewer': 'page'}});
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || `${r.status}`);
+    S.picks = body.picks;
+    renderItems();
+    await loadRound();
+  } catch (e) { toast(`${t('error')}: ${e.message}`, true); }
+}
+async function loadPicks() {
+  if (!pickMode()) return;
+  S.picks = (await api('/api/picks')).picks || [];
+  renderItems();
 }
 
 async function addNote(form) {
@@ -119,7 +175,9 @@ function renderRound() {
     hb.disabled = !r.added;
   } else {
     line = t('yourMove') + (r.to_check ? ` · ${tf('toCheck', {n: r.to_check})}` : '');
-    hb.textContent = r.open_notes ? tf('handBackN', {n: r.open_notes}) : t('handBack');
+    hb.textContent = pickMode() ? tf('handBackPicks', {n: r.open_notes})
+      : r.open_notes ? tf('handBackN', {n: r.open_notes}) : t('handBack');
+    if (pickMode()) hb.disabled = !r.open_notes;
     if (r.message) msg = `${t('agentSays')}: ${r.message}`;
     else if (r.approved && !r.approved.current) msg = t('earlier');
   }
@@ -127,9 +185,11 @@ function renderRound() {
   $('round-msg').textContent = msg;
   $('round-warn').textContent = [S.gate, S.cfg?.untrusted ? tf('untrusted', {cmd: S.cfg.trustCmd}) : '']
     .filter(Boolean).join('\n');
-  ap.textContent = t('approveBoard');
+  ap.textContent = pickMode() ? tf('approvePicks', {n: S.cfg.pick.count}) : t('approveBoard');
   ap.disabled = !r.approve_allowed;
-  ap.title = r.open_notes ? tf('approveBlocked', {n: r.open_notes}) : '';
+  ap.title = pickMode() ? (r.approve_allowed ? '' : tf('pickTray', {n: S.cfg.pick.count}))
+    : r.open_notes ? tf('approveBlocked', {n: r.open_notes}) : '';
+  if (pickMode()) renderItems();  // the pick buttons lock while the picks are approved
   ro.textContent = t('withdraw');
   box.dataset.turn = r.turn;
 }
@@ -146,7 +206,7 @@ async function loadRound() {
 function renderAll() {
   $('title').textContent = S.cfg?.title || 'CueCut';
   document.title = `${S.cfg?.title || 'CueCut'} · CueCut`;
-  $('hint').textContent = t('boardHint');
+  $('hint').textContent = pickMode() ? tf('pickHint', {n: S.cfg.pick.count}) : t('boardHint');
   $('langbtn').textContent = t('lang');
   renderFilters();
   renderItems();
@@ -161,7 +221,8 @@ async function poll() {
     $('live').title = st.error || '';
     if (st.boot !== prev.boot) { S.cfg = await api('/api/config'); buildItems(); renderAll(); }
     if (st.notes !== prev.notes) await loadNotes();
-    if (st.notes !== prev.notes || st.round !== prev.round) await loadRound();
+    if (st.ranked !== prev.ranked) await loadPicks();
+    if (st.notes !== prev.notes || st.round !== prev.round || st.ranked !== prev.ranked) await loadRound();
   } catch { /* server restarting */ }
   setTimeout(poll, 1500);
 }
@@ -182,6 +243,16 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   try {
     if (b.dataset.filter) { S.filter = b.dataset.filter; renderFilters(); renderItems(); return; }
+    if (b.dataset.pick) {
+      const id = b.dataset.pick;
+      return setPicks(S.picks.includes(id) ? S.picks.filter((p) => p !== id) : [...S.picks, id]);
+    }
+    if (b.dataset.unpick) return setPicks(S.picks.filter((p) => p !== b.dataset.unpick));
+    if (b.dataset.move) {
+      const i = Number(b.dataset.move), j = i + Number(b.dataset.dir), p = [...S.picks];
+      [p[i], p[j]] = [p[j], p[i]];
+      return setPicks(p);
+    }
     if (b.dataset.status) { await api(`/api/notes/${b.dataset.id}`, {method: 'PATCH', body: {status: b.dataset.status}}); await loadNotes(); await loadRound(); return; }
     if (b.dataset.delete) {
       if (!confirm(`${t('confirmDelete')} ${b.dataset.delete}?`)) return;
@@ -190,7 +261,12 @@ document.addEventListener('click', async (e) => {
     }
   } catch (err) { toast(`${t('error')}: ${err.message}`, true); return; }
   if (b.id === 'handback') return roundAction('handback', 'handedToast');
-  if (b.id === 'approve') { if (confirm(t('confirmApproveBoard'))) roundAction('approve', 'approvedToast'); return; }
+  if (b.id === 'approve') {
+    const ask = pickMode() ? `${tf('confirmApprovePicks', {n: S.cfg.pick.count})}\n${S.picks.map((p, i) => `${i + 1}. ${labelOf(p)}`).join('\n')}`
+      : t('confirmApproveBoard');
+    if (confirm(ask)) roundAction('approve', 'approvedToast');
+    return;
+  }
   if (b.id === 'reopen') return roundAction('reopen', 'reopenedToast');
   if (b.id === 'langbtn') { toggleLang(); renderAll(); }
 });
