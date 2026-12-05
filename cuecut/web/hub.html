@@ -19,6 +19,7 @@
   .bar #search { margin-left: auto; }
   main { flex: 1; overflow: auto; }
   .wrap { max-width: 1600px; margin: 0 auto; padding: 10px 16px 48px; }
+  .wrap.fluid { max-width: none; }
   .toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 0 10px; }
   .toolbar .sp { flex: 1; }
   .chips button { padding: 2px 11px; font-size: 12px; border-radius: 12px; }
@@ -56,6 +57,7 @@
   .task .who small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
   .task .ref { color: var(--muted); font-size: 12px; }
   .task .act { display: flex; gap: 6px; align-items: center; }
+  .task .act .note { display: inline-flex; gap: 4px; } .task .act .note input { width: 220px; }
   .when { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
   .when small { font-weight: 400; font-size: 11px; margin-right: 2px; opacity: .85; }
   .when.done { color: var(--checked); } .when.scheduled { color: var(--accent); } .when.planned, .when.wip { color: var(--doing); }
@@ -152,7 +154,7 @@
   .hwho { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; margin-right: 6px; border: 1px solid var(--line); }
   .hwho.wait { background: var(--open); color: #000; border-color: var(--open); } .hwho.wip { color: var(--doing); }
   /* overview: one row per project, a chain of steps; a box is a person's step, an arrow an agent's */
-  .flowt { border-collapse: collapse; table-layout: fixed; width: max-content; min-width: 100%; font-size: 13px; }
+  .flowt { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 13px; }
   .flowt th { position: sticky; top: 0; z-index: 1; background: var(--panel2); font-size: 11px; font-weight: 600; color: var(--muted); padding: 6px 0 5px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; overflow: hidden; vertical-align: bottom; line-height: 1.25; }
   .flowt th small { display: block; font-weight: 400; }
   .flowt th.fh-a { color: var(--muted); font-weight: 400; font-style: italic; }
@@ -362,7 +364,13 @@ function renderTasks(el) {
 }
 function taskRow(x) {
   const label = x.item ? `<span class="ep" data-item="${esc(x.item)}" title="${t('item')}">${esc(x.label)}</span>` : esc(x.label);
-  const acts = !FEAT.edit ? '' : (x.actions || []).map((a) => `<button data-act='${esc(JSON.stringify({action: a.action, item: x.item, target: a.target ?? x.id, value: a.value, confirm: a.confirm}))}'>${esc(a.label)}</button>`).join('');
+  const acts = !FEAT.edit ? '' : (x.actions || []).map((a) => {
+    const attr = esc(JSON.stringify({action: a.action, item: x.item, target: a.target ?? x.id, value: a.value, confirm: a.confirm, input: a.input ? 1 : undefined}));
+    if (!a.input) return `<button data-act='${attr}'>${esc(a.label)}</button>`;
+    /* a free-text answer: the field's text is the posted value, and it survives the page's redraws */
+    const k = `${a.action}|${a.target ?? x.id ?? ''}`;
+    return `<span class="note"><input class="f" data-note="${esc(k)}" placeholder="${esc(tx(a.placeholder || ''))}" value="${esc(NOTES[k] || '')}"><button data-act='${attr}'>${esc(a.label)}</button></span>`;
+  }).join('');
   return `<div class="task"><div class="who">${label}<small>${x.sub ? esc(x.sub) : '&nbsp;'}</small></div>
     <div class="what">${esc(x.text)}${x.ref ? ` <span class="ref">${esc(x.ref)}</span>` : ''}</div>
     <div class="act">${x.when ? whenHtml(x.when) : ''}${acts}${openBtn(x.open, sub.tasks === 'todo')}</div></div>`;
@@ -426,7 +434,9 @@ function renderFlow(el) {
   const thStep = (s) => { const n = at[s.key], kind = s.kind === 'agent' ? 'wip' : 'wait';
     return `<th class="${s.kind === 'agent' ? 'fh-a' : 'fh-b'}" title="${esc(`${tx(s.tip || s.label)}\n${t(s.kind === 'agent' ? 'workingHere' : 'waitingHere', {n})}`)}"><span class="fl">${esc(s.label)}</span><small>${s.sub ? esc(s.sub) : '&nbsp;'}</small><span class="fc ${kind}${n ? '' : ' zero'}">${n}</span></th>`; };
   const hasWhen = rows.some((r) => r.when);
-  el.innerHTML = head + `<div class="tablewrap"><table class="flowt"><colgroup><col style="width:112px"><col style="width:190px">${hasWhen ? '<col style="width:104px">' : ''}${OW ? '<col style="width:92px">' : ''}${steps.map((s) => `<col style="width:${s.kind === 'agent' ? 56 : 54}px">`).join('')}${titems.length ? `<col style="width:${titems.length * 19 + 20}px">` : ''}</colgroup>
+  /* the title column takes whatever room the window gives; below 200px for it, the table scrolls sideways */
+  const fixedW = 112 + (hasWhen ? 104 : 0) + (OW ? 92 : 0) + steps.reduce((n, s) => n + (s.kind === 'agent' ? 56 : 54), 0) + (titems.length ? titems.length * 19 + 20 : 0);
+  el.innerHTML = head + `<div class="tablewrap"><table class="flowt" style="min-width:${fixedW + 200}px"><colgroup><col style="width:112px"><col>${hasWhen ? '<col style="width:104px">' : ''}${OW ? '<col style="width:92px">' : ''}${steps.map((s) => `<col style="width:${s.kind === 'agent' ? 56 : 54}px">`).join('')}${titems.length ? `<col style="width:${titems.length * 19 + 20}px">` : ''}</colgroup>
     <thead><tr><th class="fn lt">${t('number')}</th><th class="lt">${t('title')}</th>${hasWhen ? `<th class="lt">${t('when')}</th>` : ''}${OW ? `<th class="lt">${t('owner')}</th>` : ''}${steps.map(thStep).join('')}${titems.length ? `<th class="lt">${esc(tail.label || '')}</th>` : ''}</tr></thead>
     <tbody>${mine.map((r) => `<tr><td class="fn"><span class="turn ${esc(r._turn)}" title="${esc(r.turn_tip || '')}">${esc(t('turn_' + r._turn))}</span>${num(r.number)}</td>
       <td class="ft"><span class="ep" data-item="${esc(r.id)}" title="${esc(r.sub || '')}">${esc(r.title)}<small>${esc(r.sub || '')}</small></span></td>
@@ -611,6 +621,12 @@ function chartHtml(s) {
 }
 function ago(ts) { if (!ts) return ''; const s = Date.now() / 1000 - ts; if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min'; if (s < 86400) return Math.round(s / 3600) + ' h'; if (s < 604800) return Math.round(s / 86400) + ' d'; const d = new Date(ts * 1000); return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`; }
 async function doAction(body, msgEl, btn) {
+  if (body.input) {  /* the value is the text in the field beside the button */
+    const f = btn && btn.parentElement.querySelector('input[data-note]'), v = f ? f.value.trim() : '';
+    if (!v) { if (f) f.focus(); return; }
+    if (!confirm((body.confirm ? tx(body.confirm) + '\n' : '') + v)) return;
+    body.value = v; delete body.input; delete body.confirm; delete NOTES[f.dataset.note];
+  }
   if (body.confirm && !confirm(body.confirm)) return;
   delete body.confirm;
   if (btn) btn.disabled = true;
@@ -679,6 +695,9 @@ document.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape') return; 
 
 /* ------------------------------------------------------------------ loading and switching */
 const TABS = ['flow', 'tasks', 'progress', 'pages', 'resources'];
+const NOTES = {};  /* what is typed in a task's note field, kept while the page redraws */
+document.addEventListener('input', (ev) => { const k = ev.target.dataset && ev.target.dataset.note; if (k !== undefined) NOTES[k] = ev.target.value; });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.dataset && ev.target.dataset.note !== undefined) { const b = ev.target.parentElement.querySelector('button[data-act]'); if (b) b.click(); } });
 const editing = () => { const a = document.activeElement; return a && $('view').contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
 function shown(k) { const x = D[k]; return x !== null && x !== undefined && !(k === 'tasks' && !x.buckets) && !(k === 'progress' && !x.rows) && !(k === 'flow' && !x.rows) && !(k === 'pages' && !x.pages) && !(k === 'resources' && !x.cards); }
 function drawTabs() {
@@ -696,6 +715,7 @@ function render() {
   $('langbtn').textContent = lang() === 'en' ? '中文' : 'English';
   $('search').style.visibility = tab === 'resources' || tab.startsWith('x:') ? 'hidden' : '';
   const el = $('view');
+  el.classList.toggle('fluid', tab === 'flow');
   if (tab.startsWith('x:')) { const x = ((D.manifest && D.manifest.extra_tabs) || []).find((y) => 'x:' + y.key === tab); if (x && !el.querySelector('#xframe')) renderExtra(el, x); return; }
   ({flow: renderFlow, tasks: renderTasks, progress: renderProgress, pages: renderPages, resources: renderResources}[tab] || renderTasks)(el);
 }

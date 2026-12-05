@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2 (2026-12-06)
+
+- **Hub: a free-text answer on a task.** A task action with `input: true` (and an optional `placeholder`) is a text
+  field and a button; the button or Enter posts the field's text as `value` after a confirm that shows it. What is
+  typed survives the page's refreshes (docs/HUB.md, "action").
+- **Hub: the overview fills the window.** The Overview tab drops the page's 1600px cap, and its title column takes
+  the width the window and zoom leave after the step columns, instead of a fixed 190px; below 200px for titles the
+  table scrolls sideways.
+
 ## 0.4.1 (2026-12-06)
 
 - **Pick mode: choose k items in rank order.** A board whose `review.json` names `"pick": {"count": 3, "ranked": true}`

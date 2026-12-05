@@ -66,7 +66,9 @@ accepts actions, so a server that must refuse changes refuses them itself.
   `bad` (red), `muted`, or empty.
 - **when**: `{date: "YYYY-MM-DD", label, tone, tip}`; the page writes `label MM-DD weekday` in the tone's colour.
 - **action**: `{action, label, confirm?, value?}`. Pressing it posts `{action, item, target, value}` to
-  `/hub/api/action`; `confirm` asks first.
+  `/hub/api/action`; `confirm` asks first. On a task, `input: true` (with an optional `placeholder`) draws a text
+  field before the button: the button, or Enter in the field, posts the field's text as `value`, after showing it
+  in the confirm; an empty field posts nothing.
 
 ## Tasks
 
