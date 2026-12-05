@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "getcuecut"
-version = "0.4.4"
+version = "0.4.5"
 description = "Timestamped review notes on a video or audio cut: a reviewer marks moments in the browser, an agent answers them from the command line."
 readme = "README.md"
 license = "MIT"

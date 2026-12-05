@@ -804,7 +804,21 @@ function showSlot(s) {
 // ------------------------------------------------------------------------------------------------ timeline
 // Rows of the timeline canvas, in CSS px; .timeline's height in style.css is the last row's end plus 3.
 // Notes share the ruler row: their markers sit on the time axis, over the tick labels, and need no lane of their own.
-const TL = {note: [1, 14], wave: [15, 47], cue: [50, 60], choice: [63, 76]};
+// The changed strip runs along the ruler row's foot, under the note markers.
+const TL = {note: [1, 14], changed: [12, 15], wave: [15, 47], cue: [50, 60], choice: [63, 76]};
+// What the agent changed after a hand-back, for the ruler: every note it answered and the reviewer has not checked yet,
+// and every spot whose pick it put into the cut in the round it just returned (a pick made in an earlier round has had
+// its turn to be looked at). The mark goes when the note is checked or reopened, or after the next round.
+function changedSpots() {
+  const out = S.notes.filter((n) => n.status === 'done').map((n) => ({t: n.t, t2: n.t2, note: n}));
+  const rnd = S.round?.round || 1;
+  for (const s of S.choices) {
+    if (s.state === 'settled' && s.pick && s.pick.candidate === s.settled && (s.pick.round || 0) >= rnd - 1) {
+      out.push({t: s.t, t2: s.t2, slot: s});
+    }
+  }
+  return out;
+}
 function viewRange() {
   const d = S.player?.duration() || S.peaks?.duration || 0;
   if (!S.view || S.view[1] <= S.view[0] || S.view[1] > d + 1) S.view = [0, d];
@@ -869,6 +883,16 @@ function drawTimeline() {
     if (n.t2 != null) { g.globalAlpha = 0.35; g.fillRect(x0, y0, Math.max(2, x1 - x0), y1 - y0); g.globalAlpha = 1; }
     g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + 5, ym); g.lineTo(x0, y1); g.lineTo(x0 - 5, ym); g.fill();
   }
+  // changed spots: a strip along the foot of the ruler row wherever the agent changed the cut after a hand-back,
+  // drawn over the note markers so a point note's diamond does not hide it
+  g.fillStyle = col('--changed');
+  for (const m of changedSpots()) {
+    const x0 = xOf(m.t, w), x1 = m.t2 != null ? xOf(m.t2, w) : x0;
+    if (x1 < -6 || x0 > w + 6) continue;
+    const [y0, y1] = TL.changed;
+    if (m.t2 != null) g.fillRect(x0, y0, Math.max(4, x1 - x0), y1 - y0);
+    else g.fillRect(x0 - 6, y0, 12, y1 - y0);
+  }
   // choices: one block per spot, coloured by whose move it is
   $('timeline').classList.toggle('has-choices', S.choices.length > 0);
   if (S.choices.length) {
@@ -917,6 +941,12 @@ function timelineEvents() {
     const x0 = xOf(s.t, w), x1 = Math.max(x0 + 8, s.t2 != null ? xOf(s.t2, w) : x0 + 8);
     return x >= x0 - 2 && x <= x1 + 2;
   }) : null);
+  // A changed spot of a choice, under the pointer on the ruler's foot (a changed note is found by noteNear).
+  const changedNear = (x, y, w) => (y >= TL.changed[0] - 2 && y <= TL.changed[1] + 2 ? changedSpots().find((m) => {
+    if (!m.slot) return false;
+    const x0 = xOf(m.t, w), x1 = m.t2 != null ? xOf(m.t2, w) : x0;
+    return x >= x0 - 4 && x <= x1 + 4;
+  })?.slot : null);
   // A plain drag moves the playhead, as a progress bar does; Shift+drag selects a range (for a note or a loop).
   const scrub = (p) => { const d = S.player?.duration() || 0; S.player?.seek(Math.min(Math.max(0, sOf(p.x, p.w)), d)); };
   box.addEventListener('pointerdown', (e) => {
@@ -926,10 +956,11 @@ function timelineEvents() {
   });
   box.addEventListener('pointermove', (e) => {
     const p = pos(e), s = sOf(p.x, p.w);
-    const n = noteNear(p.x, p.y, p.w), c = cueAt(s), sl = slotNear(p.x, p.y, p.w);
+    const n = noteNear(p.x, p.y, p.w), c = cueAt(s), sl = slotNear(p.x, p.y, p.w) || (n ? null : changedNear(p.x, p.y, p.w));
     tip.style.display = 'block';
     tip.textContent = sl ? `${sl.id} · ${t(CH_LABEL[sl.state])} · ${sl.label || ''}`
-      : n ? `${n.id}: ${n.text}` : `${fmt(s)}${c ? `  ${paceOf(c)}  ${c.text}` : ''}`;
+      : n ? `${n.status === 'done' ? `[${t('changedMark')}] ` : ''}${n.id}: ${n.text}${n.reply ? `  → ${n.reply}` : ''}`
+      : `${fmt(s)}${c ? `  ${paceOf(c)}  ${c.text}` : ''}`;
     // Place after the text is set, from the tip's real width: a tip that sticks out past
     // the page's right edge adds a horizontal scrollbar, which shrinks the player, which
     // moves the pointer, which removes the scrollbar again -- a flicker loop.
@@ -949,7 +980,7 @@ function timelineEvents() {
   box.addEventListener('pointerup', (e) => {
     const p = pos(e);
     let noteAt = null;  // where the note bar opens, when a click or drag ended on the timeline
-    const sl = down && !down.moved ? slotNear(p.x, p.y, p.w) : null;
+    const sl = down && !down.moved ? slotNear(p.x, p.y, p.w) || (noteNear(p.x, p.y, p.w) ? null : changedNear(p.x, p.y, p.w)) : null;
     if (sl) {
       S.sel = null; updateSel();
       S.player?.seek(sl.t);
