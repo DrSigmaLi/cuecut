@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0 (2026-12-06)
+## 0.4.1 (2026-12-06)
 
 - **Pick mode: choose k items in rank order.** A board whose `review.json` names `"pick": {"count": 3, "ranked": true}`
   gives each item a **Pick** button and the page a tray of ranks (reorder with ↑ ↓, empty with ✕). Items may have no
