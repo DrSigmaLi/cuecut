@@ -213,8 +213,8 @@ class BundleWatchTest(ChoicesFolder):
         offer = self.dir / "offer.json"
         os.utime(self.dir / "Entry.tsx", ns=(10**18, 10**18))
         os.utime(offer, ns=(2 * 10**18, 2 * 10**18))
-        self.assertEqual(remotion.source_stamp(rem), 2 * 10**18)  # without ignore the offer looks like source
-        self.assertEqual(remotion.source_stamp(rem, [self.f.config.choices]), 10**18)
+        self.assertEqual(remotion.newest_source(rem)[0], 2 * 10**18)  # without ignore the offer looks like source
+        self.assertEqual(remotion.newest_source(rem, ignore=[self.f.config.choices])[0], 10**18)
 
 
 if __name__ == "__main__":

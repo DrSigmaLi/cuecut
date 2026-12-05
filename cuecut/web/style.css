@@ -24,6 +24,10 @@ button.toggle.on { background: var(--accent); color: var(--accent-ink); border-c
 .bar .title .muted { overflow: hidden; text-overflow: ellipsis; flex: 0 2 auto; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--checked); align-self: center; flex: none; }
 .dot.err { background: var(--danger); }
+.dot.stale { background: var(--open); }
+/* the composition on screen is older than a source it imports: a note made now would be made on an old frame */
+.stale-bar { padding: 6px 12px; background: var(--panel2); border-bottom: 1px solid var(--open); color: var(--open); font-size: 13px; overflow-wrap: anywhere; }
+.stale-bar[hidden] { display: none; }
 #search { flex: 1 1 120px; min-width: 100px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
 .bar-right { display: flex; gap: 8px; align-items: center; flex: none; white-space: nowrap; }
 .pace-chip { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -198,13 +198,24 @@ async function loadNotes(announce = false) {
   drawTimeline();
 }
 
+// The bundle is older than a source it imports (saved during a build, or after a failed one): say so on the page.
+function renderStale(s) {
+  const bar = $('stale');
+  bar.hidden = !s;
+  if (!s) return;
+  const hm = (ms) => new Date(ms).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+  bar.textContent = tf('stale', {file: s.file, source: hm(s.source), built: hm(s.built)})
+    + (s.building ? ' ' + t('staleBuilding') : '');
+}
+
 async function poll() {
   try {
     const st = await api('/api/state');
     const prev = S.state;
     S.state = st;
-    $('live').className = 'dot' + (st.error ? ' err' : '');
-    $('live').title = st.error || '';
+    $('live').className = 'dot' + (st.error ? ' err' : st.stale ? ' stale' : '');
+    $('live').title = st.error || (st.stale ? st.stale.file : '');
+    renderStale(st.stale);
     if (st.error && st.error !== prev.error) toast(st.error, true);
     if (st.boot !== prev.boot || st.media !== prev.media) {
       S.cfg = await api('/api/config');

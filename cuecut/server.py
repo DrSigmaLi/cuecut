@@ -5,7 +5,8 @@ Routes
   /_desk/<file>        the page's scripts and styles (web/)
   /_bundle/<file>      the Remotion bundle, when the folder plays a composition
   /api/config          what this page plays: title, mode (video | audio | remotion), media URL, language
-  /api/state           version stamps of media, cues, props, bundle and notes, plus the last build error;
+  /api/state           version stamps of media, cues, props, bundle and notes, plus the last build error and,
+                       when the bundle is older than a source it depends on, which source (`stale`);
                        the page polls it and reloads what changed, keeping the playhead
   /api/cues            the cue list (subtitle lines) on the media clock
   /api/peaks           the waveform: 0..255 peaks at 50 per second and the clipping buckets
@@ -29,6 +30,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 import re
 import threading
 import time
@@ -85,6 +87,8 @@ class App:
         self.boot = str(time.time_ns())
         self.bundle_dir = cfg.state_dir / "bundle"
         self.bundle_id = 0
+        self.built_at = 0  # time_ns the last successful build started
+        self.source: tuple[int, str | None] = (0, None)  # newest source the bundle depends on, and its path
         self.error: str | None = None
         self._build_lock = threading.Lock()
 
@@ -94,24 +98,49 @@ class App:
             return
         from . import remotion
         with self._build_lock:
+            started = time.time_ns()
             try:
                 print(remotion.build(self.cfg.remotion, self.bundle_dir), flush=True)
                 self.bundle_id = time.time_ns()
+                self.built_at = started  # the bundle holds every source saved before this moment
                 self.error = None
             except remotion.BuildError as e:
                 self.error = str(e)
                 print(e, flush=True)
+            self.source = remotion.newest_source(self.cfg.remotion, self.bundle_dir, self.not_source())
 
     def watch_sources(self, stop: threading.Event) -> None:
+        """Rebuild when a file the bundle depends on changes, wherever it lives (the build's deps.json), and when
+        a source is newer than the bundle because it was saved while the last build ran."""
         from . import remotion
-        ignore = [self.cfg.choices]  # the offer is reloaded by the page; rebuilding would reset the player
-        last = remotion.source_stamp(self.cfg.remotion, ignore)
+        rem, ignore = self.cfg.remotion, self.not_source()
+        newest, which, found = remotion.scan(rem, self.bundle_dir, ignore)
+        last = (newest, found)
         while not stop.wait(1.0):
-            now = remotion.source_stamp(self.cfg.remotion, ignore)
-            if now != last:
+            newest, which, found = remotion.scan(rem, self.bundle_dir, ignore)
+            self.source = (newest, which)
+            behind = self.error is None and self.built_at and self.built_at < newest <= time.time_ns()
+            if (newest, found) != last or behind:
                 time.sleep(0.3)  # let the editor finish writing
-                last = remotion.source_stamp(self.cfg.remotion, ignore)
                 self.build_bundle()
+                newest, which, found = remotion.scan(rem, self.bundle_dir, ignore)  # the build may list new files
+                last = (newest, found)
+
+    def not_source(self) -> list:
+        """Data files the page reloads by itself; a rewrite must not rebuild the bundle and reset the player."""
+        return [self.cfg.choices] if self.cfg.choices else []
+
+    def stale_payload(self) -> dict | None:
+        """The newest source and when the bundle was built, while the bundle is older than that source."""
+        newest, which = self.source
+        if not (self.cfg.remotion and self.built_at and which and newest > self.built_at):
+            return None
+        try:
+            name = os.path.relpath(which, self.cfg.folder)
+        except ValueError:  # another drive
+            name = which
+        return {"file": name.replace("\\", "/"), "source": newest // 1_000_000, "built": self.built_at // 1_000_000,
+                "building": self._build_lock.locked()}
 
     # ------------------------------------------------------------------ payloads
     def mode(self) -> str:
@@ -134,7 +163,8 @@ class App:
         return {"boot": self.boot, "media": _stamp(c.media), "audio": _stamp(c.audio), "cues": _stamp(c.cues),
                 "props": _stamp(c.remotion.props) if c.remotion else 0, "bundle": self.bundle_id,
                 "notes": self.store.version(), "round": self.rounds.version(),
-                "choices": self.folder.picks.version() if c.choices else 0, "error": self.error}
+                "choices": self.folder.picks.version() if c.choices else 0, "error": self.error,
+                "stale": self.stale_payload()}
 
     def cues_payload(self) -> list:
         if not self.cfg.cues:

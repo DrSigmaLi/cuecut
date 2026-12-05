@@ -150,7 +150,11 @@ export const durationInFrames = (props: Props) => 30 * props.seconds;   // or a 
 `react`, `react-dom`, `remotion`, `@remotion/player` and `esbuild` must be installed where the entry can resolve them
 (set `remotion.node_modules` if they live elsewhere). `staticFile("x.wav")` resolves to `x.wav` in the review folder (in `root`, when it is set).
 Editing the props file reloads the props in place; editing the code rebuilds the bundle (well under a second for a
-small composition) and remounts the player at the same frame. A full example is in
+small composition) and remounts the player at the same frame. "The code" is every file the bundle imports, wherever
+it lives: each build records esbuild's list of input files (`node_modules` left out) in `.review/bundle/deps.json`,
+and those are the files watched. Until a first build succeeds, the files under the entry's folder are watched
+instead. While the bundle on screen is older than one of its sources (saved during a build, or after a failed one),
+the page says which file under the title bar. A full example is in
 [`examples/remotion`](examples/remotion).
 
 ## Notes and the agent loop

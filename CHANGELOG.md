@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.8 (2026-12-05)
+
+- Fixed: in a Remotion folder, an edit to a module the composition imports from outside the entry's folder (a
+  shared component library, a sibling scripts folder) did not rebuild the bundle, so the page kept playing the old
+  code. The watcher now stats the files the last build actually read, from esbuild's metafile
+  (`.review/bundle/deps.json`, `node_modules` left out), and falls back to the entry's folder only until a build
+  succeeds. A deleted dependency also counts as a change, and a source saved while a build runs triggers one more.
+- The page says when the bundle on screen is older than one of its sources: a bar under the title names the file
+  and both times, and the status dot turns amber. `/api/state` carries it as `stale`.
+
 ## 0.2.7 (2026-12-05)
 
 - **The note bar is always shown.** It no longer appears and disappears under the timeline: idle, it is dimmed

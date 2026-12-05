@@ -409,5 +409,76 @@ class ConfigTest(unittest.TestCase):
                 config.load(d)
 
 
+class RemotionDepsTest(unittest.TestCase):
+    """The watch set is what the bundle imported (esbuild's metafile), not the entry's folder."""
+
+    def setUp(self):
+        from cuecut import remotion
+        self.remotion = remotion
+        self.tmp = Path(tempfile.mkdtemp(prefix="cuecut-deps-"))
+        (self.tmp / "review").mkdir()
+        (self.tmp / "lib").mkdir()
+        (self.tmp / "review" / "node_modules" / "react").mkdir(parents=True)
+        self.entry = self.tmp / "review" / "Review.tsx"
+        self.chart = self.tmp / "lib" / "Chart.tsx"
+        self.props = self.tmp / "review" / "props.json"
+        for p in (self.entry, self.chart, self.props, self.tmp / "review" / "node_modules" / "react" / "index.js"):
+            p.write_text("x", encoding="utf-8")
+            os.utime(p, ns=(10**18, 10**18))
+        self.rem = config.Remotion(entry=self.entry, props=self.props, node_modules=None)
+        self.out = self.tmp / "review" / ".review" / "bundle"
+        self.out.mkdir(parents=True)
+        (self.out / "meta.json").write_text(json.dumps({"inputs": {
+            "<stdin>": {}, "remotion_adapter.tsx": {}, "Review.tsx": {}, "../lib/Chart.tsx": {}, "props.json": {},
+            "node_modules/react/index.js": {}}}), encoding="utf-8")
+
+    def touch(self, p: Path, ns: int):
+        os.utime(p, ns=(ns, ns))
+
+    def test_deps_resolve_outside_the_entry_folder_and_skip_node_modules(self):
+        deps = self.remotion.write_deps(self.out, self.entry.parent)
+        self.assertEqual(sorted(deps), sorted(os.path.normpath(str(p)) for p in (self.entry, self.chart, self.props)))
+        self.assertEqual(self.remotion.read_deps(self.out), deps)
+
+    def test_an_edit_outside_the_entry_folder_changes_the_stamp(self):
+        self.remotion.write_deps(self.out, self.entry.parent)
+        before = self.remotion.source_stamp(self.rem, self.out)
+        self.touch(self.chart, 2 * 10**18)
+        self.assertNotEqual(self.remotion.source_stamp(self.rem, self.out), before)
+        self.assertEqual(self.remotion.newest_source(self.rem, self.out)[1], os.path.normpath(str(self.chart)))
+
+    def test_props_never_count(self):
+        self.remotion.write_deps(self.out, self.entry.parent)
+        before = self.remotion.source_stamp(self.rem, self.out)
+        self.touch(self.props, 2 * 10**18)
+        self.assertEqual(self.remotion.source_stamp(self.rem, self.out), before)
+
+    def test_a_deleted_dependency_is_a_change(self):
+        self.remotion.write_deps(self.out, self.entry.parent)
+        before = self.remotion.source_stamp(self.rem, self.out)
+        self.chart.unlink()
+        self.assertNotEqual(self.remotion.source_stamp(self.rem, self.out), before)
+
+    def test_without_a_deps_list_the_entry_folder_is_walked(self):
+        self.touch(self.chart, 2 * 10**18)  # outside the entry folder: invisible to the fallback
+        newest, which = self.remotion.newest_source(self.rem, self.out)
+        self.assertEqual(os.path.realpath(which), os.path.realpath(self.entry))
+        self.assertEqual(newest, 10**18)
+
+    def test_the_page_is_told_when_the_bundle_is_older_than_a_source(self):
+        from cuecut.server import App
+        self.remotion.write_deps(self.out, self.entry.parent)
+        cfg = mock.Mock(remotion=self.rem, folder=self.tmp / "review", state_dir=self.out.parent, choices=None)
+        app = App(cfg, folder=mock.Mock())
+        app.built_at = 15 * 10**17
+        app.source = self.remotion.newest_source(self.rem, self.out)
+        self.assertIsNone(app.stale_payload())
+        self.touch(self.chart, 2 * 10**18)
+        app.source = self.remotion.newest_source(self.rem, self.out)
+        stale = app.stale_payload()
+        self.assertEqual(stale["file"], "../lib/Chart.tsx")
+        self.assertEqual((stale["source"], stale["built"]), (2 * 10**12, 15 * 10**11))
+
+
 if __name__ == "__main__":
     unittest.main()
