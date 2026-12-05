@@ -106,6 +106,13 @@ does. The colour is the state.
   default), then **All**.
 - `tail`: `{label, items: [{key, label, mark}]}`: small squares after the chain, for example destinations. A row's
   `tail[key]` is `{state, mark, tip, url}`, coloured by `state` as a tone (`done`, `scheduled`, `wait`, `wip`, `bad`).
+- `when` (optional, per row): the same object as in Progress; when any row has one, a **Date** column follows the title.
+- `owners` (optional): `[{key, label, color, tip}]`, the agents that can be responsible for a project, each with a
+  `#rrggbb` colour. When present, an **Owner** column follows the title and the legend lists them. A row's `owner` is
+  `{key, label, tip}` or `null`: the arrows still ahead of that row (`wip` and `todo`) take its owner's colour, and
+  on a row with no owner a `wip` arrow is drawn grey and still. A step's own `owner` (same shape, or `null`)
+  overrides the row's for that arrow, for a step another agent does. A server that sends `owners` should not send
+  `turn: "agent"` for a row with no owner, since nobody is working on it; `idle` says that.
 
 ## Detail panel
 

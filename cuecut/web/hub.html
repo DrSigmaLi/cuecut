@@ -186,6 +186,17 @@
   .fa.wait { height: 4px; background: var(--open); } .fa.wait::after { border-left-color: var(--open); }
   .fa.bad { height: 3px; background: var(--danger); } .fa.bad::after { border-left-color: var(--danger); }
   .fa.skip { background: none; border-top: 2px dotted var(--line); height: 0; opacity: .6; }
+  /* an owner's colour (--own, from the server's `owners`) on the arrows still ahead; an arrow nobody owns is not moving */
+  .fa.own.todo { background: color-mix(in srgb, var(--own) 45%, transparent); } .fa.own.todo::after { border-left-color: color-mix(in srgb, var(--own) 45%, transparent); }
+  .fa.own.wip { background: repeating-linear-gradient(90deg, var(--own) 0 8px, color-mix(in srgb, var(--own) 35%, transparent) 8px 12px); background-size: 24px 5px; }
+  .fa.own.wip::after { border-left-color: var(--own); }
+  .fa.unowned.wip { animation: none; background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 8px); height: 3px; }
+  .fa.unowned.wip::after { border-left-color: var(--muted); border-width: 5px 0 5px 7px; right: -6px; }
+  .flowt td.fo { padding: 0 4px; white-space: nowrap; overflow: hidden; }
+  .own { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; border-radius: 9px; font-size: 11px; line-height: 17px; font-weight: 600; border: 1px solid var(--own, var(--line)); color: var(--own, var(--muted)); vertical-align: middle; }
+  .own.none { border-style: dashed; color: var(--muted); font-weight: 400; }
+  .fleg .own { line-height: 15px; }
+  .flowt td.fw { padding: 0 6px; white-space: nowrap; font-size: 12px; }
   @keyframes fmove { to { background-position: 24px 0; } }
   @media (prefers-reduced-motion: reduce) { .fa.wip { animation: none; } }
   .fdot { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-right: 3px; border: 1px solid var(--line); vertical-align: middle; font-size: 10px; line-height: 14px; text-align: center; color: var(--muted); }
@@ -251,7 +262,7 @@ const L = {
        flow: 'Overview', turn_human: 'You', turn_agent: 'Agent', turn_idle: 'Idle', turn_done: 'Done', turn_bad: 'Problem',
        c_human: 'Your move', c_agent: "Agent's move", c_idle: 'Nobody on it', legBox: 'person', legArrow: 'agent',
        legWait: 'your move', legWip: "agent's move", legDone: 'done', legTodo: 'not yet', waitingHere: '{n} waiting for a person here',
-       workingHere: '{n} with an agent here'},
+       workingHere: '{n} with an agent here', owner: 'Owner', noOwner: 'nobody', noOwnerTip: 'No agent is responsible for this project'},
   zh: {tasks: '任务', progress: '进度', pages: '审阅页', resources: '硬件资源', search: '筛选', todo: '待办',
        doing: '进行中', done: '已完成', all: '全部', lists: '列表', open: '打开', stop: '停止', save: '保存', clear: '清除',
        mark: '标记', back: '← 返回', close: '关闭（Esc）', loading: '读取中…', none: '这里没有内容。', nomatch: '没有匹配的内容。',
@@ -270,7 +281,7 @@ const L = {
        flow: '总览', turn_human: '你', turn_agent: '代理', turn_idle: '停着', turn_done: '完成', turn_bad: '异常',
        c_human: '轮到你', c_agent: '轮到代理', c_idle: '没人在做', legBox: '人工', legArrow: '代理',
        legWait: '轮到你', legWip: '轮到代理', legDone: '已完成', legTodo: '未到', waitingHere: '{n} 个在这里等人',
-       workingHere: '{n} 个在这里等代理'},
+       workingHere: '{n} 个在这里等代理', owner: '负责', noOwner: '无人', noOwnerTip: '没有代理负责这个项目'},
 };
 /* a server may rename any interface word through manifest.labels ({key: text or {en, zh}}) */
 const t = (k, v = {}) => {
@@ -379,8 +390,15 @@ function renderFlow(el) {
   const inSub = (r, k) => !k ? true : turnKeys.includes(k) ? r._turn === k : (r.filters || []).includes(k);
   const counts = Object.fromEntries(subs.map(([k]) => [k, rows.filter((r) => inSub(r, k)).length]));
   const box = (cls, text) => `<span class="fb ${cls}">${esc(text)}</span>`;
+  /* who is responsible: `owners` lists the agents and their colours, a row's `owner` names one (null: nobody) */
+  const OW = Array.isArray(F.owners) ? F.owners : null, owMap = Object.fromEntries((OW || []).map((o) => [o.key, o]));
+  const owColor = (o) => { const c = o && (o.color || (owMap[o.key] || {}).color); return c && /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : ''; };
+  const owStyle = (o) => owColor(o) ? ` style="--own:${owColor(o)}"` : '';
+  const owLabel = (o) => tx(o.label || (owMap[o.key] || {}).label || o.key || '');
+  const ownTag = (o) => !o ? `<span class="own none" title="${esc(t('noOwnerTip'))}">${esc(t('noOwner'))}</span>`
+    : `<span class="own"${owStyle(o)} title="${esc(tx(o.tip || (owMap[o.key] || {}).tip || ''))}">${esc(owLabel(o))}</span>`;
   const legend = !FEAT.legend ? statusNote(F) : `<span class="fleg">${box('todo', 'D1')}${esc(t('legBox'))}<span class="fa todo"></span>${esc(t('legArrow'))}
-    ${box('wait', '')}${esc(t('legWait'))}<span class="fa wip"></span>${esc(t('legWip'))}${box('done', '')}${esc(t('legDone'))}${box('todo', '')}${esc(t('legTodo'))}${statusNote(F)}</span>`;
+    ${box('wait', '')}${esc(t('legWait'))}<span class="fa wip"></span>${esc(t('legWip'))}${box('done', '')}${esc(t('legDone'))}${box('todo', '')}${esc(t('legTodo'))}${OW ? OW.map((o) => ownTag(o)).join('') + ownTag(null) : ''}${statusNote(F)}</span>`;
   const errs = (F.errors || []).map((e) => `<div class="hn t-bad">${esc(e)}</div>`).join('');
   const head = `<div class="toolbar">${chips('flow', subs, counts)}<span class="sp"></span>${legend}</div>${errs}`;
   const mine = rows.filter((r) => inSub(r, sub.flow)).filter((r) => hit(r.number?.text, r.title, r.sub, r.id));
@@ -390,10 +408,15 @@ function renderFlow(el) {
   const at = Object.fromEntries(steps.map((s) => [s.key, mine.filter((r) => ((r.steps || {})[s.key] || {}).state === (s.kind === 'agent' ? 'wip' : 'wait')).length]));
   const tail = F.tail || {items: []}, titems = tail.items || [];
   const stateWord = {done: t('legDone'), wait: t('legWait'), wip: t('legWip'), todo: t('legTodo'), skip: '—', bad: t('turn_bad')};
-  const node = (s, c) => {
+  const node = (s, c, r) => {
     c = c || {}; const st = FSTATE.includes(c.state) ? c.state : 'todo';
-    const tip = esc(`${tx(s.label)}${s.sub ? ' · ' + tx(s.sub) : ''}：${stateWord[st]}${c.tip ? '\n' + tx(c.tip) : ''}`);
-    if (s.kind === 'agent') return `<td class="fs" title="${tip}"><span class="fa ${st}"></span></td>`;
+    const o = c.owner !== undefined ? c.owner : r.owner;  /* a step may name its own owner */
+    const who = OW && s.kind === 'agent' && (st === 'wip' || st === 'todo') ? '\n' + t('owner') + '：' + (o ? owLabel(o) : t('noOwner')) : '';
+    const tip = esc(`${tx(s.label)}${s.sub ? ' · ' + tx(s.sub) : ''}：${stateWord[st]}${c.tip ? '\n' + tx(c.tip) : ''}${who}`);
+    if (s.kind === 'agent') {
+      const own = !OW ? '' : o && owColor(o) ? ' own' : !o ? ' unowned' : '';
+      return `<td class="fs" title="${tip}"><span class="fa ${st}${own}"${own === ' own' ? owStyle(o) : ''}></span></td>`;
+    }
     const text = esc(c.label ?? s.short ?? s.label);
     return `<td class="fs" title="${tip}">${c.open ? `<a class="fb ${st}" href="${esc(c.open)}" ${tgt()}>${text}</a>` : `<span class="fb ${st}">${text}</span>`}</td>`;
   };
@@ -402,11 +425,13 @@ function renderFlow(el) {
   const num = (n) => !n ? '' : n.tone === 'muted' ? `<span class="hn">${esc(n.text)}</span>` : `<b${n.tone ? ` class="t-${esc(n.tone)}"` : ''}>${esc(n.text)}</b>`;
   const thStep = (s) => { const n = at[s.key], kind = s.kind === 'agent' ? 'wip' : 'wait';
     return `<th class="${s.kind === 'agent' ? 'fh-a' : 'fh-b'}" title="${esc(`${tx(s.tip || s.label)}\n${t(s.kind === 'agent' ? 'workingHere' : 'waitingHere', {n})}`)}"><span class="fl">${esc(s.label)}</span><small>${s.sub ? esc(s.sub) : '&nbsp;'}</small><span class="fc ${kind}${n ? '' : ' zero'}">${n}</span></th>`; };
-  el.innerHTML = head + `<div class="tablewrap"><table class="flowt"><colgroup><col style="width:112px"><col style="width:190px">${steps.map((s) => `<col style="width:${s.kind === 'agent' ? 56 : 54}px">`).join('')}${titems.length ? `<col style="width:${titems.length * 19 + 20}px">` : ''}</colgroup>
-    <thead><tr><th class="fn lt">${t('number')}</th><th class="lt">${t('title')}</th>${steps.map(thStep).join('')}${titems.length ? `<th class="lt">${esc(tail.label || '')}</th>` : ''}</tr></thead>
+  const hasWhen = rows.some((r) => r.when);
+  el.innerHTML = head + `<div class="tablewrap"><table class="flowt"><colgroup><col style="width:112px"><col style="width:190px">${hasWhen ? '<col style="width:104px">' : ''}${OW ? '<col style="width:92px">' : ''}${steps.map((s) => `<col style="width:${s.kind === 'agent' ? 56 : 54}px">`).join('')}${titems.length ? `<col style="width:${titems.length * 19 + 20}px">` : ''}</colgroup>
+    <thead><tr><th class="fn lt">${t('number')}</th><th class="lt">${t('title')}</th>${hasWhen ? `<th class="lt">${t('when')}</th>` : ''}${OW ? `<th class="lt">${t('owner')}</th>` : ''}${steps.map(thStep).join('')}${titems.length ? `<th class="lt">${esc(tail.label || '')}</th>` : ''}</tr></thead>
     <tbody>${mine.map((r) => `<tr><td class="fn"><span class="turn ${esc(r._turn)}" title="${esc(r.turn_tip || '')}">${esc(t('turn_' + r._turn))}</span>${num(r.number)}</td>
       <td class="ft"><span class="ep" data-item="${esc(r.id)}" title="${esc(r.sub || '')}">${esc(r.title)}<small>${esc(r.sub || '')}</small></span></td>
-      ${steps.map((s) => node(s, (r.steps || {})[s.key])).join('')}${titems.length ? `<td class="ftl">${titems.map((it) => dot((r.tail || {})[it.key], it)).join('')}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+      ${hasWhen ? `<td class="fw">${whenHtml(r.when)}</td>` : ''}${OW ? `<td class="fo">${ownTag(r.owner)}</td>` : ''}
+      ${steps.map((s) => node(s, (r.steps || {})[s.key], r)).join('')}${titems.length ? `<td class="ftl">${titems.map((it) => dot((r.tail || {})[it.key], it)).join('')}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
 }
 
 /* ------------------------------------------------------------------ progress */

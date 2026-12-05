@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.13 (2026-12-05)
+
+- **Overview: who is responsible, and the date.** A server may send `owners` (agents, each with a colour) and a
+  row's `owner`; the arrows still ahead take the owner's colour, an Owner column names it, and on a row nobody owns
+  the working arrow is grey and still. A row's `when` adds a Date column, as in Progress (docs/HUB.md, Overview).
+
 ## 0.2.12 (2026-12-05)
 
 - **A pick no longer jumps to the next spot.** Pick, the digit keys and Pick this in the preview record the choice
