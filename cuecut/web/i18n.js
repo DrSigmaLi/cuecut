@@ -56,6 +56,7 @@ const STR = {
     pickThis: 'Pick', pickedRank: 'Picked #{n}', pickEmpty: 'not picked yet', pickTray: 'Your {n} picks:',
     pickedOf: '{n} of {k} picked', approvePicks: 'Approve these {n}', handBackPicks: 'Hand back for changes ({n} notes)',
     confirmApprovePicks: 'Approve these {n} picks, in this order?',
+    pickPlaceholder: 'A note on this one (it goes with the pick, or asks for a change)  Enter saves',
   },
   zh: {
     notes: '标注', cues: '台词', stats: '语速', search: '搜索台词和标注（/）',
@@ -112,6 +113,7 @@ const STR = {
     pickThis: '选', pickedRank: '已选 #{n}', pickEmpty: '未选', pickTray: '你的 {n} 个选择：',
     pickedOf: '已选 {n}/{k}', approvePicks: '确认这 {n} 个', handBackPicks: '按备注修改（{n} 条）',
     confirmApprovePicks: '按这个顺序确认这 {n} 个？',
+    pickPlaceholder: '给这一项写备注（选中时随它记录，或交回去改）  Enter 保存',
   },
 };
 

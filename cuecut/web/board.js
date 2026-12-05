@@ -85,7 +85,7 @@ function renderItems() {
     badge.className = `badge ${open ? 's-open' : 's-checked'}`;
     badge.textContent = t(open ? 'itemRedo' : 'itemOk');
     sec.querySelector('.board-notes').innerHTML = notes.map(noteHtml).join('');
-    sec.querySelector('textarea').placeholder = t('boardPlaceholder');
+    sec.querySelector('textarea').placeholder = t(pickMode() ? 'pickPlaceholder' : 'boardPlaceholder');
     sec.querySelector('.board-composer button').textContent = t('boardAdd');
     for (const m of sec.querySelectorAll('[data-missing]')) m.textContent = t('missingImage');
     const pb = sec.querySelector('.pick-btn');
