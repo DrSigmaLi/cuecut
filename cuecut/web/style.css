@@ -2,7 +2,7 @@
   --bg: #121417; --panel: #1a1d21; --panel2: #22262b; --line: #2e333a; --text: #e6e8eb; --muted: #8b939c;
   --accent: #5aa9ff; --accent-ink: #0b1a2a; --sel: rgba(90, 169, 255, .18);
   --open: #edc56d; --doing: #c792ea; --done: #5aa9ff; --checked: #5fae74; --danger: #e06c6c;
-  --wave: #6b7682; --clip: #e06c6c; --head: #ffffff;
+  --wave: #6b7682; --clip: #e06c6c; --head: #ffffff; --changed: #ff5fc8;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }

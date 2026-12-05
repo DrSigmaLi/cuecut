@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.3 (2026-12-06)
+
+- **Changed spots on the time ruler.** After a hand-back, a pink strip (`--changed`) along the foot of the ruler
+  row marks where the agent changed the cut: every note it answered and the reviewer has not checked yet (status
+  `done`; the strip goes on *Looks good* or *Reopen*), and every choice spot whose pick it put in (`settled` equals
+  the pick) in the round it just returned. A range note or a spot gets a strip over its whole span, a point note a
+  short one under its marker. Hovering a changed note says so and shows the agent's reply; hovering or clicking a
+  changed spot's strip names it and opens it, as its block on the choices lane does.
+
 ## 0.4.2 (2026-12-06)
 
 - **Hub: a free-text answer on a task.** A task action with `input: true` (and an optional `placeholder`) is a text

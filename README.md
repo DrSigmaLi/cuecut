@@ -26,7 +26,9 @@ new render, the reply and the status by itself, without a reload.
   attaches ([docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)).
 - **Rounds instead of chat messages.** The reviewer presses *Hand back* when the marking is done and *Approve this
   cut* when nothing is left. `cuecut notes <folder> wait` on the agent's side returns at that moment, so nobody has
-  to tell the agent that the notes are in, and the page and the hub always show whose move it is.
+  to tell the agent that the notes are in, and the page and the hub always show whose move it is. When the agent
+  returns the turn, a **pink strip on the time ruler** marks every place it changed: each note it answered
+  (`done`, until you press *Looks good* or *Reopen*) and each spot whose pick it put into the cut that round.
 - **Waveform with clipping marks**, subtitle lines coloured by speech rate (words or characters per second against
   the cut's own median), search over lines and notes, loop a line or a selection, 0.5–2× speed.
 - **Hub.** One always-on page lists every folder you submitted with its open and done counts, and starts each page's
