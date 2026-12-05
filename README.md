@@ -156,7 +156,9 @@ see whether it still reads small. Each item gets **Pick**; the picks form a tray
 with ↑ ↓ and emptied with ✕. **Approve these 3** needs exactly three picks and is not held back by notes: it records
 the ranked picks with every pick's notes (`round()["approved"]["picks"]`, the `round.approved` event, and `RANK`
 lines from `cuecut notes ... wait`). **Hand back** asks for changes by the notes and needs at least one. While the
-picks are approved they cannot change; withdraw the approval first. `python examples/make_board_demo.py pick_demo
+picks are approved they cannot change; withdraw the approval first. The page opens brief: each item's label and its
+pictures at one size. **Details** at the top right adds the `fields`, the `sub` line and the `sizes` previews; the
+browser remembers the choice. `python examples/make_board_demo.py pick_demo
 --pick` makes one to try.
 
 ## Remotion mode

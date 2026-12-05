@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.4 (2026-12-06)
+
+- **Pick mode opens brief.** Each item shows its label, its Pick button, its pictures at one size and its note field.
+  **Details** at the top right adds every item's `fields`, its `sub` line and the `sizes` previews, as the page showed
+  them before; **Hide details** goes back. The choice is kept in the browser (`localStorage` key `cuecut:pickDetails`).
+  Display only: picks, notes and the round are unchanged.
+
 ## 0.4.2 (2026-12-06)
 
 - **Hub: a free-text answer on a task.** A task action with `input: true` (and an optional `placeholder`) is a text

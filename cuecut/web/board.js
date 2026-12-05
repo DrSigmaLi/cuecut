@@ -9,6 +9,18 @@ const S = {cfg: null, state: {}, notes: [], round: null, filter: 'all', gate: ''
 // Pick mode (review.json `pick`): the reviewer picks `count` items in rank order. The tray under the header holds the
 // ranks; each item has a Pick button. Approve takes exactly `count` picks; a hand-back needs a note.
 const pickMode = () => !!S.cfg?.pick;
+// Pick mode opens brief: each item's label and its pictures at one size. Details (top right) adds its `fields`,
+// `sub` and the small-size previews. The choice is kept per browser.
+const DETAIL_KEY = 'cuecut:pickDetails';
+let details = false;
+try { details = localStorage.getItem(DETAIL_KEY) === '1'; } catch { /* storage blocked: stay brief */ }
+function applyDetails() {
+  const b = $('detailbtn');
+  b.hidden = !pickMode();
+  document.body.classList.toggle('pick-brief', pickMode() && !details);
+  b.textContent = t(details ? 'hideDetails' : 'showDetails');
+  b.classList.toggle('on', details);
+}
 const labelOf = (id) => (S.cfg?.items || []).find((it) => it.id === id)?.label || id;
 const ACTIVE = new Set(['open', 'doing']);
 
@@ -209,6 +221,7 @@ function renderAll() {
   document.title = `${S.cfg?.title || 'CueCut'} · CueCut`;
   $('hint').textContent = pickMode() ? tf('pickHint', {n: S.cfg.pick.count}) : t('boardHint');
   $('langbtn').textContent = t('lang');
+  applyDetails();
   renderFilters();
   renderItems();
   renderRound();
@@ -269,6 +282,12 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (b.id === 'reopen') return roundAction('reopen', 'reopenedToast');
+  if (b.id === 'detailbtn') {
+    details = !details;
+    try { localStorage.setItem(DETAIL_KEY, details ? '1' : '0'); } catch { /* not kept */ }
+    applyDetails();
+    return;
+  }
   if (b.id === 'langbtn') { toggleLang(); renderAll(); }
 });
 
