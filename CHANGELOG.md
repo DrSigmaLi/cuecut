@@ -10,6 +10,10 @@
   still to pick; `↑` `↓` step through the spots and `Esc` closes the picker. The side panel lists the spots with
   small thumbnails, and **Pick one by one** opens the picker on the first spot to pick. The offer format, the
   API and the CLI are unchanged.
+- **Timeline: note markers on the time axis.** Notes are drawn on the ruler row, over the tick labels, instead of
+  a lane of their own: the timeline is 63 px (79 with choices), down from 82 / 98. Hovering a marker still shows
+  its note and a click still opens it. The transport row (32 px to 25 px) and the note bar (48 px to 38 px) are
+  tighter too, which leaves the space to the picture.
 
 ## 0.2.9 (2026-12-05)
 

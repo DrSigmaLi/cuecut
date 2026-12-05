@@ -796,7 +796,8 @@ function showSlot(s) {
 
 // ------------------------------------------------------------------------------------------------ timeline
 // Rows of the timeline canvas, in CSS px; .timeline's height in style.css is the last row's end plus 3.
-const TL = {wave: [13, 47], cue: [50, 60], note: [63, 79], choice: [82, 95]};
+// Notes share the ruler row: their markers sit on the time axis, over the tick labels, and need no lane of their own.
+const TL = {note: [1, 14], wave: [15, 47], cue: [50, 60], choice: [63, 76]};
 function viewRange() {
   const d = S.player?.duration() || S.peaks?.duration || 0;
   if (!S.view || S.view[1] <= S.view[0] || S.view[1] > d + 1) S.view = [0, d];
@@ -857,9 +858,9 @@ function drawTimeline() {
     const x0 = xOf(n.t, w), x1 = n.t2 != null ? xOf(n.t2, w) : x0;
     if (x1 < -6 || x0 > w + 6) continue;
     g.fillStyle = col(`--${n.status}`) || col('--open');
-    const [y0, y1] = TL.note;
+    const [y0, y1] = TL.note, ym = (y0 + y1) / 2;
     if (n.t2 != null) { g.globalAlpha = 0.35; g.fillRect(x0, y0, Math.max(2, x1 - x0), y1 - y0); g.globalAlpha = 1; }
-    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + 6, y0 + 8); g.lineTo(x0, y1); g.lineTo(x0 - 6, y0 + 8); g.fill();
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + 5, ym); g.lineTo(x0, y1); g.lineTo(x0 - 5, ym); g.fill();
   }
   // choices: one block per spot, coloured by whose move it is
   $('timeline').classList.toggle('has-choices', S.choices.length > 0);
@@ -904,7 +905,7 @@ function timelineEvents() {
   const box = $('timeline'), tip = $('tip');
   let down = null;
   const pos = (e) => { const r = box.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top, w: r.width}; };
-  const noteNear = (x, y, w) => (y >= TL.note[0] - 4 && y < TL.choice[0] - 1 ? S.notes.find((n) => Math.abs(xOf(n.t, w) - x) < 7) : null);
+  const noteNear = (x, y, w) => (y <= TL.note[1] + 3 ? S.notes.find((n) => Math.abs(xOf(n.t, w) - x) < 7) : null);
   const slotNear = (x, y, w) => (S.choices.length && y >= TL.choice[0] - 1 ? S.choices.find((s) => {
     const x0 = xOf(s.t, w), x1 = Math.max(x0 + 8, s.t2 != null ? xOf(s.t2, w) : x0 + 8);
     return x >= x0 - 2 && x <= x1 + 2;

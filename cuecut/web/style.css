@@ -53,14 +53,15 @@ button.toggle.on { background: var(--accent); color: var(--accent-ink); border-c
 .dline.here { background: var(--sel); border-left-color: var(--accent); }
 .dline.noted .n { color: var(--open); font-weight: 700; }
 .transport { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
-.play { width: 40px; height: 32px; padding: 0; font-size: 14px; }
+.play { width: 34px; height: 24px; padding: 0; font-size: 12px; }
+.transport button:not(.play) { padding: 1px 8px; }
 .clock { font-variant-numeric: tabular-nums; }
 .speed { display: flex; gap: 6px; align-items: center; color: var(--muted); }
-.speed select { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; }
+.speed select { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 4px; }
 .sel { color: var(--accent); font-variant-numeric: tabular-nums; }
-.timeline { position: relative; height: 82px; flex: none; background: var(--panel); border-radius: 8px; border: 1px solid var(--line); cursor: crosshair; user-select: none; overflow: hidden; }
+.timeline { position: relative; height: 63px; flex: none; background: var(--panel); border-radius: 8px; border: 1px solid var(--line); cursor: crosshair; user-select: none; overflow: hidden; }
 .timeline canvas { width: 100%; height: 100%; display: block; }
-.timeline.has-choices { height: 98px; }
+.timeline.has-choices { height: 79px; }
 .tip { position: absolute; top: 2px; pointer-events: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-size: 12px; display: none; white-space: nowrap; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
 
 .side { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
@@ -70,12 +71,12 @@ button.toggle.on { background: var(--accent); color: var(--accent-ink); border-c
 .count { background: var(--open); color: #000; border-radius: 9px; padding: 0 6px; font-size: 12px; }
 .count:empty { display: none; }
 /* the note bar: one row under the timeline; a click or drag on the timeline opens it at the playhead */
-.composer { flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 6px 10px; background: var(--panel2); border: 1px solid var(--accent); border-radius: 8px; }
+.composer { flex: none; display: flex; align-items: center; gap: 8px; padding: 1px 6px; background: var(--panel2); border: 1px solid var(--accent); border-radius: 8px; }
 .composer[hidden] { display: none; }
 .composer.idle { border-color: var(--line); }
 .composer.idle .composer-at { color: var(--muted); }
 .composer.idle .composer-actions { opacity: .45; pointer-events: none; }
-.composer-at { flex: none; padding-top: 6px; font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.composer-at { flex: none; font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .composer-fields { flex: 1; min-width: 0; display: flex; gap: 6px; }
 .composer-fields textarea { flex: 2 1 0; min-width: 0; }
 .composer-fields input { flex: 1 1 0; min-width: 0; }
