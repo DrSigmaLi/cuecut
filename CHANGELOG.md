@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.9 (2026-12-05)
+
+- **Hub: an Overview tab, first in the bar.** Every project as one row of its workflow: a box for each step a
+  person does, an arrow for each step an agent does, coloured by state (your move, the agent's move, done, not
+  yet). A badge at the start of each row and chips above the table say whose move it is; the header counts how
+  many projects wait at each step. A server opts in by listing `flow` in its manifest's `tabs` and answering
+  `/hub/api/flow` (docs/HUB.md "Overview"); a provider opts in by having `flow()`. Without it the tab does not
+  show. A viewer with no remembered tab now opens on the first tab the server lists.
+
 ## 0.2.8 (2026-12-05)
 
 - Fixed: in a Remotion folder, an edit to a module the composition imports from outside the entry's folder (a

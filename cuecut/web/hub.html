@@ -151,6 +151,53 @@
   .chart th:first-child, .chart td:first-child { text-align: left; }
   .hwho { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; margin-right: 6px; border: 1px solid var(--line); }
   .hwho.wait { background: var(--open); color: #000; border-color: var(--open); } .hwho.wip { color: var(--doing); }
+  /* overview: one row per project, a chain of steps; a box is a person's step, an arrow an agent's */
+  .flowt { border-collapse: collapse; table-layout: fixed; width: max-content; min-width: 100%; font-size: 13px; }
+  .flowt th { position: sticky; top: 0; z-index: 1; background: var(--panel2); font-size: 11px; font-weight: 600; color: var(--muted); padding: 6px 0 5px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; overflow: hidden; vertical-align: bottom; line-height: 1.25; }
+  .flowt th small { display: block; font-weight: 400; }
+  .flowt th.fh-a { color: var(--muted); font-weight: 400; font-style: italic; }
+  .flowt th.lt { text-align: left; padding-left: 8px; }
+  .flowt td { padding: 0; height: 30px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .flowt tbody tr:hover td { background: var(--panel2); }
+  .flowt td.fn { position: sticky; left: 0; z-index: 1; background: var(--panel); padding: 0 6px 0 8px; white-space: nowrap; }
+  .flowt th.fn { position: sticky; left: 0; z-index: 2; }
+  .flowt tbody tr:hover td.fn { background: var(--panel2); }
+  .flowt td.ft { padding: 0 10px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .flowt td.ft small { color: var(--muted); margin-left: 6px; font-size: 12px; }
+  .flowt td.fs { text-align: center; }
+  .flowt td.ftl { padding: 0 8px; white-space: nowrap; }
+  .turn { display: inline-block; min-width: 34px; text-align: center; font-size: 11px; line-height: 18px; border-radius: 9px; padding: 0 6px; margin-right: 6px; border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
+  .turn.human { background: var(--open); border-color: var(--open); color: #000; }
+  .turn.agent { border-color: var(--doing); color: var(--doing); }
+  .turn.done { border-color: transparent; color: var(--checked); }
+  .turn.bad { border-color: var(--danger); color: var(--danger); }
+  .fb { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 22px; border-radius: 5px; font-size: 11px; line-height: 1; border: 1px solid var(--line); color: var(--muted); background: var(--bg); position: relative; z-index: 0; overflow: hidden; white-space: nowrap; }
+  a.fb:hover { filter: brightness(1.15); }
+  .fb.done { border-color: var(--checked); color: var(--checked); background: color-mix(in srgb, var(--checked) 18%, var(--bg)); }
+  .fb.wait { border-color: var(--open); background: var(--open); color: #000; font-weight: 700; box-shadow: 0 0 0 3px color-mix(in srgb, var(--open) 30%, transparent); }
+  .fb.wip { border: 2px solid var(--doing); color: var(--doing); }
+  .fb.bad { border-color: var(--danger); color: var(--danger); }
+  .fb.skip { border-style: dashed; opacity: .4; }
+  .fa { display: block; position: relative; height: 2px; margin: 0 6px 0 2px; background: var(--line); border-radius: 1px; }
+  .fa::after { content: ""; position: absolute; right: -6px; top: 50%; transform: translateY(-50%); border: 5px solid transparent; border-left: 7px solid var(--line); border-right: 0; }
+  .fa.done { background: color-mix(in srgb, var(--checked) 70%, transparent); } .fa.done::after { border-left-color: color-mix(in srgb, var(--checked) 70%, transparent); }
+  .fa.wip { height: 5px; background: repeating-linear-gradient(90deg, var(--doing) 0 8px, color-mix(in srgb, var(--doing) 35%, transparent) 8px 12px); background-size: 24px 5px; animation: fmove 1.2s linear infinite; }
+  .fa.wip::after { border-left-color: var(--doing); border-width: 7px 0 7px 9px; right: -8px; }
+  .fa.wait { height: 4px; background: var(--open); } .fa.wait::after { border-left-color: var(--open); }
+  .fa.bad { height: 3px; background: var(--danger); } .fa.bad::after { border-left-color: var(--danger); }
+  .fa.skip { background: none; border-top: 2px dotted var(--line); height: 0; opacity: .6; }
+  @keyframes fmove { to { background-position: 24px 0; } }
+  @media (prefers-reduced-motion: reduce) { .fa.wip { animation: none; } }
+  .fdot { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-right: 3px; border: 1px solid var(--line); vertical-align: middle; font-size: 10px; line-height: 14px; text-align: center; color: var(--muted); }
+  .fdot.done { background: var(--checked); border-color: var(--checked); color: #000; } .fdot.scheduled { background: var(--accent); border-color: var(--accent); color: #000; }
+  .fdot.wait { background: var(--open); border-color: var(--open); color: #000; } .fdot.wip { border-color: var(--doing); color: var(--doing); }
+  .fdot.bad { border-color: var(--danger); color: var(--danger); }
+  .flowt th .fl { display: block; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+  .fc { display: inline-block; min-width: 18px; padding: 0 4px; border-radius: 8px; font-size: 11px; line-height: 16px; margin-top: 3px; font-weight: 700; font-style: normal; }
+  .fc.wait { background: var(--open); color: #000; } .fc.wip { color: var(--doing); border: 1px solid var(--doing); line-height: 14px; }
+  .fc.zero { visibility: hidden; }
+  .fleg { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .fleg .fb { width: 30px; height: 16px; font-size: 10px; } .fleg .fa { display: inline-block; width: 28px; margin: 0 8px 0 0; vertical-align: middle; }
   /* settings: tabs, features, language; kept in this browser */
   .settings { width: min(420px, 100vw); z-index: 12; }
   .settings label.opt { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
@@ -200,7 +247,11 @@ const L = {
        f_refresh: ['Refresh automatically', 'every 5–20 s'], f_newtab: ['Open links in a new tab', ''],
        f_details: ['Click a project to open its details', ''], f_edit: ['Allow changes', 'save, mark, queue and page controls; off = read only'],
        f_badge: ['Count on the Tasks tab', ''], f_figures: ['Figures in Progress', 'views and other numbers; off = status only'],
-       f_legend: ['Colour legend', ''], dataTable: 'Data'},
+       f_legend: ['Colour legend', ''], dataTable: 'Data',
+       flow: 'Overview', turn_human: 'You', turn_agent: 'Agent', turn_idle: 'Idle', turn_done: 'Done', turn_bad: 'Problem',
+       c_human: 'Your move', c_agent: "Agent's move", c_idle: 'Nobody on it', legBox: 'person', legArrow: 'agent',
+       legWait: 'your move', legWip: "agent's move", legDone: 'done', legTodo: 'not yet', waitingHere: '{n} waiting for a person here',
+       workingHere: '{n} with an agent here'},
   zh: {tasks: '任务', progress: '进度', pages: '审阅页', resources: '硬件资源', search: '筛选', todo: '待办',
        doing: '进行中', done: '已完成', all: '全部', lists: '列表', open: '打开', stop: '停止', save: '保存', clear: '清除',
        mark: '标记', back: '← 返回', close: '关闭（Esc）', loading: '读取中…', none: '这里没有内容。', nomatch: '没有匹配的内容。',
@@ -215,7 +266,11 @@ const L = {
        f_refresh: ['自动刷新', '每 5–20 秒重新读取'], f_newtab: ['链接在新标签页打开', ''],
        f_details: ['点项目打开详情栏', ''], f_edit: ['允许修改', '保存、标记、队列和页面控制；关掉就是只读'],
        f_badge: ['任务标签上显示待办数', ''], f_figures: ['进度表显示数字', '播放量等；关掉只显示状态'],
-       f_legend: ['显示颜色图例', ''], dataTable: '数据明细'},
+       f_legend: ['显示颜色图例', ''], dataTable: '数据明细',
+       flow: '总览', turn_human: '你', turn_agent: '代理', turn_idle: '停着', turn_done: '完成', turn_bad: '异常',
+       c_human: '轮到你', c_agent: '轮到代理', c_idle: '没人在做', legBox: '人工', legArrow: '代理',
+       legWait: '轮到你', legWip: '轮到代理', legDone: '已完成', legTodo: '未到', waitingHere: '{n} 个在这里等人',
+       workingHere: '{n} 个在这里等代理'},
 };
 /* a server may rename any interface word through manifest.labels ({key: text or {en, zh}}) */
 const t = (k, v = {}) => {
@@ -229,7 +284,7 @@ const tx = (s) => s && typeof s === 'object' && !Array.isArray(s) && ('en' in s 
 const esc = (s) => String(tx(s) ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 const recall = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
-const D = {manifest: null, tasks: null, progress: null, pages: null, resources: null, item: null, itemId: null, saved: 0};
+const D = {manifest: null, flow: null, tasks: null, progress: null, pages: null, resources: null, item: null, itemId: null, saved: 0};
 /* settings (kept per browser): which tabs show, which features are on. A server's manifest.defaults
    ({hidden_tabs: [..], features: {key: bool}}) applies until the viewer changes one. */
 const FEATS = ['refresh', 'newtab', 'details', 'edit', 'badge', 'figures', 'legend'];
@@ -244,8 +299,8 @@ function loadPrefs() {
   document.body.classList.toggle('nodetails', !FEAT.details);
 }
 const tgt = () => FEAT.newtab ? ' ${tgt()}' : '';
-let tab = recall('cuecut-hub-tab', 'tasks');
-const sub = {tasks: recall('cuecut-hub-sub-tasks', 'todo'), progress: recall('cuecut-hub-sub-progress', ''), pages: recall('cuecut-hub-sub-pages', 'all')};
+let tab = recall('cuecut-hub-tab', '');  // '' until the manifest names the first tab
+const sub = {flow: recall('cuecut-hub-sub-flow', null), tasks: recall('cuecut-hub-sub-tasks', 'todo'), progress: recall('cuecut-hub-sub-progress', ''), pages: recall('cuecut-hub-sub-pages', 'all')};
 const q = () => $('search').value.trim().toLowerCase();
 const hit = (...xs) => !q() || xs.join(' ').toLowerCase().includes(q());
 async function get(url) { try { const r = await fetch(url, {cache: 'no-store'}); return r.ok ? await r.json() : null; } catch { return null; } }
@@ -300,6 +355,58 @@ function taskRow(x) {
   return `<div class="task"><div class="who">${label}<small>${x.sub ? esc(x.sub) : '&nbsp;'}</small></div>
     <div class="what">${esc(x.text)}${x.ref ? ` <span class="ref">${esc(x.ref)}</span>` : ''}</div>
     <div class="act">${x.when ? whenHtml(x.when) : ''}${acts}${openBtn(x.open, sub.tasks === 'todo')}</div></div>`;
+}
+
+/* ------------------------------------------------------------------ overview */
+/* One row per project; its steps in order, a box for a person's step and an arrow for an agent's, coloured by state.
+   The row's `turn` says whose move it is; when the server sends none it follows from the steps. */
+const FSTATE = ['done', 'wait', 'wip', 'todo', 'skip', 'bad'];
+function flowTurn(r, steps) {
+  if (r.turn) return r.turn;
+  const st = steps.map((s) => ((r.steps || {})[s.key] || {}).state || 'todo');
+  if (st.includes('bad')) return 'bad';
+  if (st.includes('wait')) return 'human';
+  if (st.includes('wip')) return 'agent';
+  return st.every((x) => x === 'done' || x === 'skip') ? 'done' : 'idle';
+}
+function renderFlow(el) {
+  const F = D.flow;
+  if (!F || !F.rows || !F.steps) { el.innerHTML = `<div class="empty">${t(F ? 'oldServer' : 'loading')}</div>`; return; }
+  const steps = F.steps, rows = F.rows.map((r) => ({...r, _turn: flowTurn(r, steps)})), SF = F.filters || [];
+  const turnKeys = ['human', 'agent', 'idle'];
+  const subs = [...turnKeys.map((k) => [k, t('c_' + k)]), ...SF.map((f) => [f.key, f.label]), ['', t('all')]];
+  if (!subs.some(([k]) => k === sub.flow)) sub.flow = SF.length ? SF[0].key : '';  /* none chosen yet: the server's first filter */
+  const inSub = (r, k) => !k ? true : turnKeys.includes(k) ? r._turn === k : (r.filters || []).includes(k);
+  const counts = Object.fromEntries(subs.map(([k]) => [k, rows.filter((r) => inSub(r, k)).length]));
+  const box = (cls, text) => `<span class="fb ${cls}">${esc(text)}</span>`;
+  const legend = !FEAT.legend ? statusNote(F) : `<span class="fleg">${box('todo', 'D1')}${esc(t('legBox'))}<span class="fa todo"></span>${esc(t('legArrow'))}
+    ${box('wait', '')}${esc(t('legWait'))}<span class="fa wip"></span>${esc(t('legWip'))}${box('done', '')}${esc(t('legDone'))}${box('todo', '')}${esc(t('legTodo'))}${statusNote(F)}</span>`;
+  const errs = (F.errors || []).map((e) => `<div class="hn t-bad">${esc(e)}</div>`).join('');
+  const head = `<div class="toolbar">${chips('flow', subs, counts)}<span class="sp"></span>${legend}</div>${errs}`;
+  const mine = rows.filter((r) => inSub(r, sub.flow)).filter((r) => hit(r.number?.text, r.title, r.sub, r.id));
+  mine.sort((a, b) => String(a.sort ?? '').localeCompare(String(b.sort ?? '')));
+  if (!mine.length) { el.innerHTML = head + `<div class="empty">${rows.length ? t('nomatch') : t('first')}</div>`; return; }
+  /* per step: how many of the shown rows wait there for a person, or sit there with an agent */
+  const at = Object.fromEntries(steps.map((s) => [s.key, mine.filter((r) => ((r.steps || {})[s.key] || {}).state === (s.kind === 'agent' ? 'wip' : 'wait')).length]));
+  const tail = F.tail || {items: []}, titems = tail.items || [];
+  const stateWord = {done: t('legDone'), wait: t('legWait'), wip: t('legWip'), todo: t('legTodo'), skip: '—', bad: t('turn_bad')};
+  const node = (s, c) => {
+    c = c || {}; const st = FSTATE.includes(c.state) ? c.state : 'todo';
+    const tip = esc(`${tx(s.label)}${s.sub ? ' · ' + tx(s.sub) : ''}：${stateWord[st]}${c.tip ? '\n' + tx(c.tip) : ''}`);
+    if (s.kind === 'agent') return `<td class="fs" title="${tip}"><span class="fa ${st}"></span></td>`;
+    const text = esc(c.label ?? s.short ?? s.label);
+    return `<td class="fs" title="${tip}">${c.open ? `<a class="fb ${st}" href="${esc(c.open)}" ${tgt()}>${text}</a>` : `<span class="fb ${st}">${text}</span>`}</td>`;
+  };
+  const dot = (d, it) => { d = d || {}; const tip = esc(`${tx(it.label)}${d.tip ? '：' + tx(d.tip) : ''}`), cls = esc(d.state || '');
+    const inner = `<span class="fdot ${cls}" title="${tip}">${esc(d.mark ?? it.mark ?? '')}</span>`; return d.url ? `<a href="${esc(d.url)}" ${tgt()}>${inner}</a>` : inner; };
+  const num = (n) => !n ? '' : n.tone === 'muted' ? `<span class="hn">${esc(n.text)}</span>` : `<b${n.tone ? ` class="t-${esc(n.tone)}"` : ''}>${esc(n.text)}</b>`;
+  const thStep = (s) => { const n = at[s.key], kind = s.kind === 'agent' ? 'wip' : 'wait';
+    return `<th class="${s.kind === 'agent' ? 'fh-a' : 'fh-b'}" title="${esc(`${tx(s.tip || s.label)}\n${t(s.kind === 'agent' ? 'workingHere' : 'waitingHere', {n})}`)}"><span class="fl">${esc(s.label)}</span><small>${s.sub ? esc(s.sub) : '&nbsp;'}</small><span class="fc ${kind}${n ? '' : ' zero'}">${n}</span></th>`; };
+  el.innerHTML = head + `<div class="tablewrap"><table class="flowt"><colgroup><col style="width:112px"><col style="width:190px">${steps.map((s) => `<col style="width:${s.kind === 'agent' ? 56 : 54}px">`).join('')}${titems.length ? `<col style="width:${titems.length * 19 + 20}px">` : ''}</colgroup>
+    <thead><tr><th class="fn lt">${t('number')}</th><th class="lt">${t('title')}</th>${steps.map(thStep).join('')}${titems.length ? `<th class="lt">${esc(tail.label || '')}</th>` : ''}</tr></thead>
+    <tbody>${mine.map((r) => `<tr><td class="fn"><span class="turn ${esc(r._turn)}" title="${esc(r.turn_tip || '')}">${esc(t('turn_' + r._turn))}</span>${num(r.number)}</td>
+      <td class="ft"><span class="ep" data-item="${esc(r.id)}" title="${esc(r.sub || '')}">${esc(r.title)}<small>${esc(r.sub || '')}</small></span></td>
+      ${steps.map((s) => node(s, (r.steps || {})[s.key])).join('')}${titems.length ? `<td class="ftl">${titems.map((it) => dot((r.tail || {})[it.key], it)).join('')}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
 }
 
 /* ------------------------------------------------------------------ progress */
@@ -546,9 +653,9 @@ document.addEventListener('change', (ev) => {
 document.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape') return; if (!$('reader').hidden) $('reader').hidden = true; else if (!$('settings').hidden) $('settings').hidden = true; else if (!$('drawer').hidden) closeItem(); });
 
 /* ------------------------------------------------------------------ loading and switching */
-const TABS = ['tasks', 'progress', 'pages', 'resources'];
+const TABS = ['flow', 'tasks', 'progress', 'pages', 'resources'];
 const editing = () => { const a = document.activeElement; return a && $('view').contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
-function shown(k) { const x = D[k]; return x !== null && x !== undefined && !(k === 'tasks' && !x.buckets) && !(k === 'progress' && !x.rows) && !(k === 'pages' && !x.pages) && !(k === 'resources' && !x.cards); }
+function shown(k) { const x = D[k]; return x !== null && x !== undefined && !(k === 'tasks' && !x.buckets) && !(k === 'progress' && !x.rows) && !(k === 'flow' && !x.rows) && !(k === 'pages' && !x.pages) && !(k === 'resources' && !x.cards); }
 function drawTabs() {
   const extra = (D.manifest && D.manifest.extra_tabs) || [];
   const wanted = (D.manifest && D.manifest.tabs) || TABS;
@@ -565,16 +672,17 @@ function render() {
   $('search').style.visibility = tab === 'resources' || tab.startsWith('x:') ? 'hidden' : '';
   const el = $('view');
   if (tab.startsWith('x:')) { const x = ((D.manifest && D.manifest.extra_tabs) || []).find((y) => 'x:' + y.key === tab); if (x && !el.querySelector('#xframe')) renderExtra(el, x); return; }
-  ({tasks: renderTasks, progress: renderProgress, pages: renderPages, resources: renderResources}[tab] || renderTasks)(el);
+  ({flow: renderFlow, tasks: renderTasks, progress: renderProgress, pages: renderPages, resources: renderResources}[tab] || renderTasks)(el);
 }
 const soft = () => { if (!editing()) render(); };
 function setTab(k) { tab = k; remember('cuecut-hub-tab', k); $('view').innerHTML = ''; if (k === 'resources') loadResources(); render(); }
 async function loadSlow() {
-  const [T, P] = await Promise.all([get('/hub/api/tasks'), get('/hub/api/progress')]);
-  D.tasks = T || {}; D.progress = P || {};
+  const wantFlow = ((D.manifest && D.manifest.tabs) || TABS).includes('flow');
+  const [T, P, W] = await Promise.all([get('/hub/api/tasks'), get('/hub/api/progress'), wantFlow ? get('/hub/api/flow') : null]);
+  D.tasks = T || {}; D.progress = P || {}; D.flow = W || {};
   $('live').className = 'dot' + (D.progress.error || D.tasks.error ? ' err' : D.progress.computing ? ' busy' : '');
   if (D.itemId && D.saved && (D.progress.generated || 0) * 1000 > D.saved) { D.saved = 0; openItem(D.itemId); }
-  if (tab === 'tasks' || tab === 'progress') soft(); else drawTabs();
+  if (tab === 'tasks' || tab === 'progress' || tab === 'flow') soft(); else drawTabs();
 }
 async function loadPages() { D.pages = (await get('/hub/api/pages')) || {}; if (tab === 'pages') soft(); else drawTabs(); }
 async function loadResources() { D.resources = (await get('/hub/api/resources')) || {}; if (tab === 'resources') soft(); }
@@ -585,7 +693,9 @@ async function start() {
      stores nothing, so a later change of the server's default still applies */
   if (recall('cuecut-lang', null) === null) applyLang('auto');
   if (D.manifest.title) { $('htitle').textContent = D.manifest.title; document.title = D.manifest.title; }
-  if (!TABS.includes(tab) && !tab.startsWith('x:')) tab = 'tasks';
+  /* a remembered tab this server does not answer, or none yet: the first tab it lists */
+  const wanted = D.manifest.tabs || TABS;
+  if (!tab.startsWith('x:') && !(TABS.includes(tab) && wanted.includes(tab))) tab = TABS.find((k) => wanted.includes(k) && !HIDDEN.includes(k)) || 'tasks';
   render();
   await Promise.all([loadSlow(), loadPages()]);
   if (tab === 'resources') loadResources();

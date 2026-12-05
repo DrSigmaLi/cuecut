@@ -302,6 +302,8 @@ def make_hub_server(hub: Hub, port: int) -> ThreadingHTTPServer:
                 return self.send_json(hubproto.resources())
             if path == "/hub/api/progress":
                 return self.send_json(hubproto.progress())
+            if path == "/hub/api/flow":
+                return self.send_json(hubproto.flow())
             qs = parse_qs(urlparse(self.path).query)
             if path == "/hub/api/item":
                 return self.send_json(hubproto.item((qs.get("id") or [""])[0]))

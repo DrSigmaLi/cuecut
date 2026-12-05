@@ -26,6 +26,7 @@ Every field below is optional unless marked; the page draws what it gets. Within
 | GET | `/hub/api/manifest` | `{protocol: 1, title, lang, tabs: [..], extra_tabs: [{key, label, url, scripts}], labels: {key: text}, defaults}` |
 | GET | `/hub/api/tasks` | `{generated, computing, note, groups: {key: label}, urgent: [group], buckets: {todo, doing, done}}` |
 | GET | `/hub/api/progress` | `{generated, computing, columns, routes, filters, rows, lists, errors}` |
+| GET | `/hub/api/flow` | `{generated, computing, steps, tail, filters, rows, errors}`: the Overview tab, shown only when `tabs` lists `flow` |
 | GET | `/hub/api/item?id=` | `{ok, title, sub, notice, sections}` or `{ok: false, message}` |
 | GET | `/hub/api/doc?id=&name=` | `{text}` or `{error}`: one document an item listed |
 | GET | `/hub/api/pages` | `{pages, filters}` |
@@ -87,6 +88,25 @@ collapses the rest. `item` makes the label open the detail panel; `open` is a li
 - `lists`: `[{key, title, subtitle, description, sections: [{title, items: [{item, label, title, right}]}]}]`,
   shown under the extra chip **Lists** (for example playlists or series).
 
+## Overview
+
+The first tab, when the manifest's `tabs` lists `flow`: every project as one row of its workflow, so whose move it is
+reads at a glance. A **box** is a step a person does (a review, a pick, an approval); an **arrow** is a step an agent
+does. The colour is the state.
+
+- `steps`: `[{key, label, sub, short, kind: "human" | "agent", tip}]`, in workflow order. `short` is the text inside
+  a box (default `label`); an arrow has no text. The header shows, under each step, how many of the rows shown wait
+  there for a person (a box in `wait`) or sit there with an agent (an arrow in `wip`).
+- `rows`: `[{id, number: {text, tone, tip}, title, sub, turn, turn_tip, steps, tail, filters: [key], sort}]`.
+  `steps[key]` is `{state, label, tip, open}` with `state` one of `done`, `wait` (a person's move), `wip` (an agent's
+  move), `todo`, `skip`, `bad`; `label` replaces the box text, `open` makes the box a link.
+- `turn`: `human`, `agent`, `idle` (not finished and nobody's move), `done` or `bad`. Without it the page takes
+  `bad`, then `human` if a step waits, `agent` if a step is `wip`, `done` if every step is done or skipped, else `idle`.
+  The page shows chips for the first three, then one per `filters` entry (`[{key, label}]`, the first is the
+  default), then **All**.
+- `tail`: `{label, items: [{key, label, mark}]}`: small squares after the chain, for example destinations. A row's
+  `tail[key]` is `{state, mark, tip, url}`, coloured by `state` as a tone (`done`, `scheduled`, `wait`, `wip`, `bad`).
+
 ## Detail panel
 
 `sections` is a list; each has a `type` and a `title`:
@@ -129,6 +149,7 @@ the page asks every few seconds:
 class Provider:
     def tasks(self) -> dict: ...                 # merged into /hub/api/tasks (buckets appended, groups updated)
     def progress(self) -> dict: ...              # /hub/api/progress
+    def flow(self) -> dict: ...                  # /hub/api/flow; having it adds the Overview tab
     def item(self, id: str) -> dict: ...         # /hub/api/item
     def doc(self, id: str, name: str) -> dict: ...
     def action(self, body: dict) -> dict: ...    # /hub/api/action, for anything the reference server does not own
