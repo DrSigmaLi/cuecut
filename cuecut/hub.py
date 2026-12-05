@@ -187,7 +187,7 @@ class Hub:
                     row["counts"] = rf.store.counts()
                     if cfg.choices:
                         row["choices"] = rf.picks.counts()
-                    row["media"] = cfg.rel(cfg.media) if cfg.media else "remotion"
+                    row["media"] = cfg.rel(cfg.media) if cfg.media else "board" if cfg.items else "remotion"
                     r = rf.round()
                     row["round"] = {k: r[k] for k in ("round", "turn", "handed_back", "taken", "added", "message",
                                                       "to_check", "open_choices", "picked_choices")}

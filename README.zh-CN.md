@@ -61,6 +61,10 @@ python -m cuecut notes demo reply n0001 "v02 里音乐降了 4 dB" --done
 
 `review.json` 里只写 `cues`、不写 `media`，审的就是一份还没有录音的稿子，例如 `{"title": "第 13 期 文稿 v02", "cues": "script_v02.md"}`。页面显示全文，每行一句并编号，Markdown 标题作为小节标题；一个无声的时钟按说话的速度往下走，所以空格可以跟读，点击某一行跳到那里，N 在当前行留下标注（需要改词时可以附上替换文字），轮次、hub 和 `cuecut notes` 与审片时一样。`cues` 可以是 `.txt` 或 `.md`（每行一句），也可以是不带 `start`、`end` 的 JSON；时间按每行长度估算（约每秒 4.5 字或 2.6 词），不参与语速着色。
 
+## 画面板模式：还没有成片时审图
+
+`review.json` 里写 `items`、不写 `media`，审的就是一组图，例如分镜的各帧：每项有 `id`、可选的 `label` 和 `sub`，以及一张或多张 `images`。页面把每项大图从上往下排，下面是它的标注和添加标注的输入框。标注写在某一项上（`cue` 是该项的 id，`cuecut notes ... list` 显示 `item f02`）。**没有未关闭标注的项即为通过**，「通过整板」通过全部，有未关闭的标注时不能通过。交回、`wait`、`reply`、`ready` 和 hub 与审片时一样，通过时记录每张图的 sha256。`python examples/make_board_demo.py board_demo` 可以生成一个试用。
+
 ## Remotion 模式
 
 ```json

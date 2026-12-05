@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CueCut</title>
+<link rel="stylesheet" href="/_desk/style.css">
+</head>
+<body class="board-page">
+<header class="bar board-bar">
+  <div class="title"><span class="dot" id="live" title=""></span><strong id="title">CueCut</strong><span class="muted" id="count"></span></div>
+  <div class="filters" id="filters"></div>
+  <div class="bar-right"><button id="langbtn" class="ghost"></button></div>
+</header>
+<p class="board-hint muted" id="hint"></p>
+<main class="board" id="items"></main>
+<footer class="round board-round" id="round" hidden>
+  <div class="round-state" id="round-state"></div>
+  <div class="round-msg muted" id="round-msg"></div>
+  <div class="round-warn" id="round-warn"></div>
+  <div class="round-actions">
+    <button id="handback" class="primary"></button>
+    <button id="approve" class="approve"></button>
+    <button id="reopen" class="ghost" hidden></button>
+  </div>
+</footer>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="/_desk/board.js"></script>
+</body>
+</html>

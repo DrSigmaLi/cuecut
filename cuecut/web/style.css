@@ -227,3 +227,30 @@ dialog td { padding: 3px 12px 3px 0; } dialog td:first-child { color: var(--acce
   .player.audio { aspect-ratio: auto; }
   .bar { flex-wrap: wrap; } #search { flex: 1 1 100%; order: 3; }
 }
+
+/* board mode (board.html): pictures one under another, notes on each, the round at the bottom */
+body.board-page { display: block; height: auto; min-height: 100%; }
+.board-bar { position: sticky; top: 0; z-index: 5; }
+.board-bar .title { flex: 1 1 auto; }
+.board-bar .filters { padding: 0; }
+.board-hint { margin: 8px 16px 0; font-size: 12px; }
+.board { display: flex; flex-direction: column; gap: 18px; padding: 12px 16px 120px; max-width: 1400px; margin: 0 auto; }
+.board-item { border: 1px solid var(--line); border-left: 4px solid var(--checked); border-radius: 8px; background: var(--panel); padding: 10px 12px; }
+.board-item.redo { border-left-color: var(--open); }
+.board-item > header { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.board-images { display: flex; flex-direction: column; gap: 8px; }
+.board-images a { align-self: flex-start; max-width: 100%; }
+.board-images img { display: block; max-width: 100%; max-height: 70vh; width: auto; height: auto; border-radius: 4px; background: var(--bg); }
+.board-missing { padding: 24px; text-align: center; border: 1px dashed var(--line); border-radius: 4px; }
+.board-notes:empty { display: none; }
+.board-composer { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
+.board-composer textarea { flex: 1; min-height: 36px; resize: vertical; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.badge { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+.badge.s-open { color: var(--open); border-color: var(--open); } .badge.s-doing { color: var(--doing); border-color: var(--doing); }
+.badge.s-done { color: var(--done); border-color: var(--done); } .badge.s-checked { color: var(--checked); border-color: var(--checked); }
+.note-reply { margin-top: 4px; font-size: 13px; white-space: pre-wrap; }
+.note-actions { display: flex; gap: 6px; margin-top: 6px; }
+.note-actions button { font-size: 12px; padding: 2px 8px; }
+.board-round { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.board-round .round-actions { margin-left: auto; }
+@media (max-width: 700px) { .board { padding: 8px 8px 160px; } .board-round .round-actions { margin-left: 0; } }

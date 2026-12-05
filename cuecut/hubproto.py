@@ -29,7 +29,8 @@ from . import hooks
 
 PROTOCOL = 1
 KIND = {"video": {"en": "Video", "zh": "视频"}, "audio": {"en": "Audio", "zh": "音频"},
-        "text": {"en": "Text", "zh": "文稿"}, "remotion": {"en": "Remotion", "zh": "Remotion"}}
+        "text": {"en": "Text", "zh": "文稿"}, "remotion": {"en": "Remotion", "zh": "Remotion"},
+        "board": {"en": "Board", "zh": "画面板"}}
 
 
 def zh(en: str, zh_: str) -> dict:

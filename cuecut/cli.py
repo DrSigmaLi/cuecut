@@ -36,8 +36,14 @@ def _fmt_t(t) -> str:
     return f"{int(t // 60)}:{t % 60:05.2f}"
 
 
+_BOARD = {"on": False}  # set by cmd_notes: on a board a note is on an item, so its item is shown, not a time
+
+
 def _line(n: dict) -> str:
-    span = _fmt_t(n["t"]) + (f"-{_fmt_t(n['t2'])}" if n.get("t2") is not None else "")
+    if _BOARD["on"] and n.get("cue"):
+        span = f"item {n['cue']}"
+    else:
+        span = _fmt_t(n["t"]) + (f"-{_fmt_t(n['t2'])}" if n.get("t2") is not None else "")
     s = f"{n['id']}  {span:>17}  [{n['status']}]  {n['text']}"
     if n.get("suggest"):
         s += f"\n{'':8}suggest: {n['suggest']}"
@@ -77,6 +83,7 @@ def cmd_serve(a) -> int:
 
 def cmd_notes(a) -> int:
     f = api.open_folder(a.folder)
+    _BOARD["on"] = bool(f.config.items)
     try:
         if a.action == "wait":
             what, state = f.wait(a.timeout)

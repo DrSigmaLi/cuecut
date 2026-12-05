@@ -46,6 +46,12 @@ const STR = {
     chNextSpot: 'Next spot (↓)', chLeft: '{n} to pick', chAllPicked: 'nothing left to pick',
     chPickerKeys: '1–9 pick · ↑↓ spot · click a picture to watch it in the player · Esc close',
     chPreviewInPlayer: 'Watch in the player (hover plays it here, muted)',
+    boardHint: 'A picture with no open note passes. Approve passes the whole board.',
+    boardPlaceholder: 'What should change in this picture?  Enter saves, Shift+Enter new line',
+    boardAdd: 'Add note', approveBoard: 'Approve this board',
+    confirmApproveBoard: 'Approve the whole board?\nThis records exactly the pictures shown now.',
+    itemsAll: 'All', itemsNoted: 'With notes', itemsClear: 'Without notes', missingImage: 'picture not found',
+    itemOk: 'passes', itemRedo: 'to redo',
   },
   zh: {
     notes: '标注', cues: '台词', stats: '语速', search: '搜索台词和标注（/）',
@@ -92,6 +98,12 @@ const STR = {
     chNextSpot: '下一处（↓）', chLeft: '还有 {n} 处待选', chAllPicked: '已全部选完',
     chPickerKeys: '1–9 选择 · ↑↓ 换一处 · 点图片在播放器里看 · Esc 关闭',
     chPreviewInPlayer: '在播放器里看（悬停时在这里静音播放）',
+    boardHint: '没有未关闭标注的画面即为通过；「通过整板」通过全部画面。',
+    boardPlaceholder: '这张画面要改什么？Enter 保存，Shift+Enter 换行',
+    boardAdd: '添加标注', approveBoard: '通过整板',
+    confirmApproveBoard: '确认通过整板？\n会记录现在显示的这些画面。',
+    itemsAll: '全部', itemsNoted: '有标注', itemsClear: '无标注', missingImage: '找不到这张图',
+    itemOk: '通过', itemRedo: '重做',
   },
 };
 

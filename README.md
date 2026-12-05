@@ -129,6 +129,24 @@ line under the playhead (with replacement text, when you want different words), 
 `start` and `end`; the times are then estimated from each line's length (about 4.5 characters or 2.6 words per
 second) and take no part in the pace colours. Approving the script records its sha256, as it does for a cut.
 
+## Board mode: pictures before there is a cut
+
+A `review.json` that names `items` and no `media` reviews a set of pictures, such as the frames of a storyboard:
+
+```json
+{"title": "Episode 13, storyboard v03", "items": [
+  {"id": "f01", "label": "Opening", "sub": "0:12", "images": ["frames/f01.png", "frames/f01_strip.png"]},
+  {"id": "f02", "label": "The question", "images": ["frames/f02.png"]}
+]}
+```
+
+The page shows every item large, one under another, with its notes and a field to add one. A note is on an item:
+its `cue` is the item's id (`cuecut notes ... list` prints `item f02`), its `t` the item's position. **An item with no
+open note passes**, so there is nothing to click on a picture that is fine; **Approve this board** passes the whole
+board, and like a cut it is refused while a note is open. Hand back, `wait`, `reply`, `ready` and the hub work as for
+a cut, and the approval records every picture's sha256. A picture that is not on disk shows as a gap.
+`python examples/make_board_demo.py board_demo` makes one to try.
+
 ## Remotion mode
 
 ```json

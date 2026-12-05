@@ -15,6 +15,9 @@ review.json (every key optional; paths are relative to the folder, or to `root` 
       "gates": [...],                      # commands that can refuse `ready` or an approval; need `cuecut trust`
       "choices": "choices.json",           # the agent's offer of candidates for spots in the cut (choices.py)
       "choice_dirs": ["/media/library"],   # folders outside the review folder an offer may show; need `cuecut trust`
+      "items": [                           # board mode: pictures to review instead of a cut (below)
+        {"id": "f01", "label": "Opening", "sub": "0:12", "images": ["frames/f01.png", "strips/f01.png"]}
+      ],
       "remotion": {                        # play a Remotion composition instead of a media file
         "entry": "remotion/Review.tsx",    #   module exporting component, fps, width, height, durationInFrames
         "props": "props.json",             #   input props, reloaded live when the file changes
@@ -28,6 +31,12 @@ used for cues.
 Text mode: a review.json that names `cues` and neither `media` nor `remotion` reviews a script that has no recording
 yet. `cues` may then also be a .txt or .md file (one line per cue, a Markdown heading starting a section); cues without
 times get them from their length at a speaking pace.
+
+Board mode: a review.json that names `items` and neither `media` nor `remotion` reviews a set of pictures, for example
+the frames of a storyboard. Each item has an `id` (unique), an optional `label` and `sub`, and one or more `images`.
+The page shows the items one under another; a note is written on an item (its `cue` is the item's id, its `t` the
+item's position). An item with no open note passes, and Approve passes the whole board; the approval records every
+image's sha256.
 
 `root` is for a review folder kept inside a larger project: the page plays and serves the project's files, while the
 notes, the round and the configuration stay in the review folder. Several review folders (one per language version,
@@ -74,6 +83,7 @@ class Config:
     gates: list[dict] = field(default_factory=list)
     choices: Path | None = None  # the agent's offer file (choices.py); it may not exist yet
     choice_dirs: list[str] = field(default_factory=list)  # as review.json gives them; used only once trusted
+    items: list[dict] = field(default_factory=list)  # board mode: {id, label, sub, images: [Path]}
 
     def rel(self, p: Path | None) -> str | None:
         return p.relative_to(self.root).as_posix() if p else None
@@ -123,8 +133,9 @@ def load(folder: str | Path, **over) -> Config:
         nm = (root / r["node_modules"]).resolve() if r.get("node_modules") else None
         rem = Remotion(entry, props, nm)
 
+    items = board_items(root, doc.get("items"))
     media = inside(root, doc["media"], "media") if doc.get("media") else None
-    if media is None and rem is None and not doc.get("cues"):
+    if media is None and rem is None and not doc.get("cues") and not items:
         media = _newest(folder, VIDEO) or _newest(folder, AUDIO)
         if media is None:
             raise ConfigError(f"nothing to play in {folder}: add a video or audio file, or a review.json")
@@ -140,7 +151,9 @@ def load(folder: str | Path, **over) -> Config:
                  cue_offset=float(doc.get("cue_offset", 0) or 0),
                  audio_offset=float(doc.get("audio_offset", 0) or 0), lang=doc.get("lang"), state_dir=state_dir,
                  remotion=rem)
+    cfg.items = items
     cfg.watched = [p for p in (media, audio, cues, rem and rem.props, rem and rem.entry, cfg_file) if p]
+    cfg.watched += [p for it in items for p in it["images"]]
     cfg.hooks = entries(doc.get("hooks"), "hooks")
     cfg.gates = entries(doc.get("gates"), "gates")
     if doc.get("choices"):
@@ -150,6 +163,35 @@ def load(folder: str | Path, **over) -> Config:
         raise ConfigError("choice_dirs must be a list of folder paths")
     cfg.choice_dirs = list(dirs)
     return cfg
+
+
+def board_items(root: Path, raw) -> list[dict]:
+    """Check review.json's `items` (board mode): a list of {id, label?, sub?, images: [path, ...]}. An image may be
+    missing on disk (the page shows a gap); it must lie inside the root."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or not raw:
+        raise ConfigError("items must be a non-empty list")
+    out, seen = [], set()
+    for i, it in enumerate(raw):
+        where = f"items[{i}]"
+        if not isinstance(it, dict):
+            raise ConfigError(f"{where} must be an object")
+        iid = it.get("id")
+        if not isinstance(iid, str) or not iid.strip():
+            raise ConfigError(f"{where}: id must be a non-empty string")
+        if iid in seen:
+            raise ConfigError(f"{where}: id {iid!r} is used twice")
+        seen.add(iid)
+        imgs = it.get("images")
+        if not (isinstance(imgs, list) and imgs and all(isinstance(x, str) for x in imgs)):
+            raise ConfigError(f"{where}: images must be a non-empty list of paths")
+        for k in ("label", "sub"):
+            if it.get(k) is not None and not isinstance(it[k], str):
+                raise ConfigError(f"{where}: {k} must be a string")
+        out.append({"id": iid, "label": it.get("label") or iid, "sub": it.get("sub") or "",
+                    "images": [inside(root, x, f"{where}.images") for x in imgs]})
+    return out
 
 
 HOOK_KEYS = {"on", "run", "timeout"}

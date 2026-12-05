@@ -314,6 +314,7 @@ def for_config(cfg, notes: NoteStore | None = None) -> RoundStore:
 
     def cut_files() -> list[Path]:
         r = cfg.remotion
-        return [p for p in (cfg.media, cfg.audio, cfg.cues, r and r.entry, r and r.props) if p]
+        return [p for p in (cfg.media, cfg.audio, cfg.cues, r and r.entry, r and r.props) if p] \
+            + [p for it in cfg.items for p in it["images"]]  # board mode: every picture
 
     return RoundStore(notes, cut_files, cfg.root)

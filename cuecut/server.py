@@ -66,9 +66,12 @@ AUDIO = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".opus"}
 
 
 def mode_of(cfg: Config) -> str:
-    """What the page plays: "remotion", "text" (a script with no recording: cues only), "audio" or "video"."""
+    """What the page plays: "remotion", "board" (pictures: `items`), "text" (a script with no recording: cues only),
+    "audio" or "video"."""
     if cfg.remotion:
         return "remotion"
+    if not cfg.media and cfg.items:
+        return "board"
     if not cfg.media:
         return "text"
     return "audio" if cfg.media.suffix.lower() in AUDIO else "video"
@@ -156,7 +159,10 @@ class App:
         return {"title": c.title, "mode": self.mode(), "media": self.file_url(c.media), "audio": self.file_url(c.audio),
                 "mediaName": c.rel(c.media), "cues": c.rel(c.cues), "lang": c.lang,
                 "waveform": bool(c.audio), "folder": c.folder.name, "choices": bool(c.choices),
-                "untrusted": hooks.untrusted(c), "trustCmd": f'cuecut trust "{c.folder}"'}
+                "untrusted": hooks.untrusted(c), "trustCmd": f'cuecut trust "{c.folder}"',
+                "items": [{"id": it["id"], "label": it["label"], "sub": it["sub"],
+                           "images": [self.file_url(p) if p.is_file() else None for p in it["images"]]}
+                          for it in c.items]}
 
     def state_payload(self) -> dict:
         c = self.cfg
@@ -288,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         path, app = url.path, self.app
         if path in ("/", "/index.html"):
-            return self.send_file(WEB / "index.html", head)
+            return self.send_file(WEB / ("board.html" if app.mode() == "board" else "index.html"), head)
         if path.startswith("/_desk/"):
             p = self.safe_path(WEB, path[len("/_desk/"):])
             return self.send_file(p, head) if p else self.send_json({"error": "not found"}, 404, head)

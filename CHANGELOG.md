@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (2026-12-06)
+
+- **Board mode: review pictures before there is a cut.** A `review.json` with `items` (each an `id`, an optional
+  `label` and `sub`, and one or more `images`) and no media opens a page that shows every item large, one under
+  another, with its notes and a field to add one. A note is on an item (`cue` is the item's id); an item with no open
+  note passes, and **Approve this board** passes the whole board, refused while a note is open. Rounds, the command
+  line and the hub work as for a cut; the approval records every picture's sha256; the hub lists the page as a
+  Board. `examples/make_board_demo.py` makes a demo (README, "Board mode").
+
 ## 0.3.1 (2026-12-06)
 
 - **A provider's own pages.** A provider's `pages()` adds rows to Pages for review pages that are not CueCut
