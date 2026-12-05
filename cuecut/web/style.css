@@ -255,6 +255,14 @@ body.board-page { display: block; height: auto; min-height: 100%; }
 .board-round .round-actions { margin-left: auto; }
 @media (max-width: 700px) { .board { padding: 8px 8px 160px; } .board-round .round-actions { margin-left: 0; } }
 
+/* pick mode: candidates as cards that fill the window's width; a minimum card width of 520 px gives three to a row on
+   a full-screen 1920 px window, two on a laptop, one on a phone. A group heading takes a row of its own. */
+.board.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); align-items: start; max-width: 1840px; gap: 16px; }
+.board.pick-grid .board-group { grid-column: 1 / -1; margin: 8px 0 -4px; }
+.board.pick-grid .board-item { display: flex; flex-direction: column; height: 100%; }
+.board.pick-grid .board-images a { align-self: stretch; }
+.board.pick-grid .board-images img { width: 100%; max-height: none; }
+.board.pick-grid .board-composer { margin-top: auto; padding-top: 8px; }
 /* pick mode: the rank tray, a Pick button per item, fields, groups, small-size previews */
 .pick-tray { position: sticky; top: 44px; z-index: 4; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px; background: var(--panel2); border-bottom: 1px solid var(--line); }
 .pick-tray[hidden] { display: none; }

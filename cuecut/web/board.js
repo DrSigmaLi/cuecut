@@ -52,6 +52,7 @@ function noteHtml(n) {
 // item's badge, notes and field in place (renderItems), so the page keeps its scroll position and loaded pictures.
 function buildItems() {
   let group = null;
+  $('items').classList.toggle('pick-grid', pickMode());  // pick mode: cards side by side, as many as the width holds
   $('items').innerHTML = (S.cfg?.items || []).map((it, i) => {
     const imgs = it.images.map((u) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="" loading="lazy"></a>`
       : `<div class="board-missing muted" data-missing></div>`).join('');
