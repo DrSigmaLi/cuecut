@@ -166,7 +166,26 @@ class Provider:
     def http(self, request: dict) -> dict | None: ...  # any other request to the hub (since 0.3.0)
     def start(self) -> None: ...                 # when the hub starts (since 0.3.0)
     def stop(self) -> None: ...                  # when the hub ends (since 0.3.0)
+    def pages(self) -> dict | list: ...          # your own pages on Pages (since 0.3.1)
+    def open_page(self, key: str, request: dict) -> dict | None: ...  # /hub/open/<key> for them
+    def stop_page(self, key: str) -> dict | None: ...                 # Stop for them
 ```
+
+**Your own pages.** A team often has review pages that are not CueCut folders: another local tool, a page with
+its own server. `pages()` returns Pages rows (the shape under "Pages" above, or `{pages, filters}`); they are listed
+after the register's, and their `filters` are added to the register's. Give a row `open: "/hub/open/<key>"` so the
+page goes through the hub:
+
+- `/hub/open/<key>` for a key the register does not hold calls `open_page(key, request)` (`request` as for
+  `http()`). Answer `{"url": "..."}` (a redirect, absolute or a path on the hub), `{"port": 8765, "path": "/",
+  "query": "..."}` for a server on this machine (the hub keeps the host name the browser used, so a LAN device
+  reaches it too; put any token that server needs in `query`, using `request["local"]`), `{"error": "..."}` (503),
+  a full response like `http()`'s (for example a page saying it is starting), or `None` (404). Starting the
+  server is yours to do in `open_page`.
+- **Stop** on such a row posts `/hub/api/stop {key}`, which calls `stop_page(key)`: answer `{"state": "stopped"}`
+  (or `running` with an `error`), or `None` (404).
+
+A key the register holds always stays the register's: a provider row with the same key is not listed.
 
 `manifest()`: its `labels` and `defaults` go into the manifest; its `title` and `lang` are used when the home
 config's `hub` does not set them.

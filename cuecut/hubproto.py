@@ -227,7 +227,50 @@ def pages(rows: list[dict]) -> dict:
                     "state": "running" if r.get("running") else "stopped",
                     "open": None if r.get("missing") else f"/hub/open/{r['key']}"})
     kinds = [k for k in KIND if any(p["filter"] == k for p in out)]
-    return {"pages": out, "filters": [{"key": k, "label": KIND[k]} for k in kinds]}
+    filters = [{"key": k, "label": KIND[k]} for k in kinds]
+    # the provider's own pages (since 0.3.1): rows of the same shape after the register's, opened and stopped
+    # through open_page() and stop_page() below; a key the register holds stays the register's
+    extra = call("pages", default=None)
+    if isinstance(extra, list):
+        extra = {"pages": extra}
+    if isinstance(extra, dict):
+        mine = {p["key"] for p in out}
+        out += [p for p in extra.get("pages") or [] if isinstance(p, dict) and p.get("key") not in mine]
+        seen = {f["key"] for f in filters}
+        filters += [f for f in extra.get("filters") or [] if isinstance(f, dict) and f.get("key") not in seen]
+    return {"pages": out, "filters": filters}
+
+
+def open_page(key: str, request: dict) -> dict | None:
+    """The provider's open_page(key, request) for a key the register does not hold, as one of
+    {"location": url} (the hub redirects there), {"error": text} (503), or a response {status, headers, body}
+    (for example a page saying it is starting); None when the provider does not know the key.
+
+    The provider may answer {"url": "..."} (absolute, or a path on the hub), or {"port": n, "path": "/",
+    "query": "..."} for a page served on this machine (the hub keeps the host name the browser used), or
+    {"error": "..."}, or a full response like http()'s."""
+    v = call("open_page", key, request, default=None)
+    if not isinstance(v, dict):
+        return None
+    if v.get("url"):
+        return {"location": str(v["url"])}
+    if v.get("port"):
+        try:
+            port = int(v["port"])
+        except (TypeError, ValueError):
+            return {"error": f"the hub provider gave a bad port for {key}"}
+        path, query = str(v.get("path") or "/"), str(v.get("query") or "").lstrip("?")
+        return {"port": port, "path": path if path.startswith("/") else "/" + path, "query": query}
+    if v.get("error"):
+        return {"error": str(v["error"])}
+    return _response(v)
+
+
+def stop_page(key: str) -> dict | None:
+    """The provider's stop_page(key) for a key the register does not hold: {state, error?}; None when the provider
+    does not know the key."""
+    v = call("stop_page", key, default=None)
+    return v if isinstance(v, dict) else None
 
 
 def resources() -> dict:
@@ -259,8 +302,11 @@ def http(request: dict) -> dict | None:
     request's bytes (b"" for a GET), local true when the request comes from this machine. The provider answers
     {status (default 200), headers, body}, body as bytes, str (text/plain) or a dict or list (JSON)."""
     v = call("http", request, default=None)
-    if not isinstance(v, dict):
-        return None
+    return _response(v) if isinstance(v, dict) else None
+
+
+def _response(v: dict) -> dict:
+    """A provider's {status, headers, body} as the hub sends it: body in bytes, a Content-Type for str and JSON."""
     body = v.get("body", b"")
     headers = {str(k): str(x) for k, x in (v.get("headers") or {}).items()}
     if isinstance(body, (dict, list)):
@@ -272,7 +318,7 @@ def http(request: dict) -> dict | None:
     elif body is None:
         body = b""
     elif not isinstance(body, (bytes, bytearray)):
-        print(f"hub provider http: a body must be bytes, str, dict or list, not {type(body).__name__}", file=sys.stderr)
+        print(f"hub provider: a body must be bytes, str, dict or list, not {type(body).__name__}", file=sys.stderr)
         return {"status": 500, "headers": {"Content-Type": "text/plain; charset=utf-8"},
                 "body": b"the hub provider answered with a body of the wrong type\n"}
     try:

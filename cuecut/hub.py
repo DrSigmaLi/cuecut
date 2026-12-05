@@ -12,7 +12,9 @@ again on the next visit. The hub's liveness probe sends X-CueCut-Probe so it doe
 Routes: /  the hub page;  /hub/api/list;  /hub/open/<key>;  POST /hub/api/remove {key};  POST /hub/api/stop {key};
 and the hub protocol the page reads (docs/HUB.md, hubproto.py): /hub/api/manifest, tasks, progress, item, doc,
 pages, resources and POST /hub/api/action. Any other GET or POST goes to the provider's http() (404 when it
-declines); the provider is started when the hub starts and stopped when it ends. With `"changes": "local"` in the
+declines); the provider is started when the hub starts and stopped when it ends. A provider's own pages (its
+pages(), since 0.3.1) are listed on Pages, and /hub/open/<key> and Stop hand a key the register lacks to its
+open_page() and stop_page(). With `"changes": "local"` in the
 home config's "hub", every POST from another device is refused (403).
 
 The page (web/hub.html) has four tabs, Tasks, Progress, Pages and Resources, and a detail panel; it reads only the
@@ -313,29 +315,51 @@ def make_hub_server(hub: Hub, port: int) -> ThreadingHTTPServer:
                 return self.send_json(hubproto.doc((qs.get("id") or [""])[0], (qs.get("name") or [""])[0]))
             if path.startswith("/hub/open/"):
                 key = unquote(path[len("/hub/open/"):])
+                host = (self.headers.get("Host") or "127.0.0.1").rsplit(":", 1)[0]
                 try:
                     p = hub.open(key)
                 except KeyError:
-                    return self.send_json({"error": f"no page {key}"}, 404)
+                    return self.open_provider_page(key, host)
                 except RuntimeError as e:
                     return self.send_json({"error": str(e)}, 500)
-                host = (self.headers.get("Host") or "127.0.0.1").rsplit(":", 1)[0]
-                self.send_response(302)
-                self.send_header("Location", f"http://{host}:{p}/")
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
+                return self.redirect(f"http://{host}:{p}/")
             if not self.provider_route(b""):
                 self.send_json({"error": "not found"}, 404)
 
+        def redirect(self, location: str):
+            self.send_response(302)
+            self.send_header("Location", location)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def request_info(self, body: bytes) -> dict:
+            u = urlparse(self.path)
+            return {"method": self.command, "path": unquote(u.path), "query": u.query,
+                    "headers": {k: v for k, v in self.headers.items()}, "body": body, "local": lan_gate.is_local(self)}
+
+        def open_provider_page(self, key: str, host: str):
+            """/hub/open/<key> for a key the register lacks: the provider's own page (hubproto.open_page)."""
+            res = hubproto.open_page(key, self.request_info(b""))
+            if res is None:
+                return self.send_json({"error": f"no page {key}"}, 404)
+            if "location" in res:
+                return self.redirect(res["location"])
+            if "port" in res:
+                return self.redirect(f"http://{host}:{res['port']}{res['path']}" + (f"?{res['query']}" if res["query"] else ""))
+            if "error" in res:
+                return self.send_json({"error": res["error"]}, 503)
+            return self.send_answer(res)
+
         def provider_route(self, body: bytes) -> bool:
             """Hand a request the hub does not answer itself to the provider's http(); False when it declined."""
-            u = urlparse(self.path)
-            res = hubproto.http({"method": self.command, "path": unquote(u.path), "query": u.query,
-                                 "headers": {k: v for k, v in self.headers.items()}, "body": body,
-                                 "local": lan_gate.is_local(self)})
+            res = hubproto.http(self.request_info(body))
             if res is None:
                 return False
+            self.send_answer(res)
+            return True
+
+        def send_answer(self, res: dict):
+            """A provider's response, normalised by hubproto._response."""
             self.send_response(res["status"])
             for k, v in res["headers"].items():
                 if k.lower() not in ("content-length", "connection", "transfer-encoding"):
@@ -345,7 +369,6 @@ def make_hub_server(hub: Hub, port: int) -> ThreadingHTTPServer:
                 self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(res["body"])
-            return True
 
         def do_POST(self):
             if not lan_gate.admit(self, hub.token):
@@ -372,7 +395,8 @@ def make_hub_server(hub: Hub, port: int) -> ThreadingHTTPServer:
             try:
                 self.send_json(hub.stop(key))
             except KeyError:
-                self.send_json({"error": f"no page {key}"}, 404)
+                res = hubproto.stop_page(key)  # a provider's own page
+                self.send_json(res if res is not None else {"error": f"no page {key}"}, 200 if res is not None else 404)
 
     srv = ThreadingHTTPServer(("0.0.0.0" if hub.lan else "127.0.0.1", port), H)
     srv.daemon_threads = True

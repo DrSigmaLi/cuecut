@@ -214,6 +214,74 @@ class ProviderRoutesTest(HubServer):
         self.assertEqual(len(self.get("/hub/api/resources")["cards"]), 2)
 
 
+PAGES = '''
+class P:
+    def __init__(self):
+        self.stopped = []
+    def pages(self):
+        return {"pages": [{"key": "board-1", "group": "g", "group_title": "Board", "title": "Pictures",
+                           "state": "running", "filter": "board", "open": "/hub/open/board-1"},
+                          {"key": "cut", "title": "shadows the register's key"}],
+                "filters": [{"key": "board", "label": "Boards"}, {"key": "audio", "label": "dup"}]}
+    def open_page(self, key, req):
+        if key == "board-1":
+            return {"port": 9123, "path": "app", "query": "?t=" + ("local" if req["local"] else "lan")}
+        if key == "doc":
+            return {"url": "/team/doc.html"}
+        if key == "slow":
+            return {"body": "<p>starting</p>", "headers": {"Content-Type": "text/html; charset=utf-8"}}
+        if key == "broken":
+            return {"error": "would not start"}
+        return None
+    def stop_page(self, key):
+        if key != "board-1":
+            return None
+        self.stopped.append(key)
+        return {"state": "stopped"}
+'''
+
+
+class ProviderPagesTest(HubServer):
+    """0.3.1: a provider's own pages on Pages, opened and stopped through the hub's routes."""
+
+    def setUp(self):
+        super().setUp()
+        (self.home / "pages.py").write_text(PAGES, encoding="utf-8")
+        (self.home / "config.json").write_text(json.dumps({"hub": {"provider": f"{self.home / 'pages.py'}:P"}}),
+                                               encoding="utf-8")
+
+    def open(self, key):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}/hub/open/{key}")
+        try:
+            with urllib.request.build_opener(NoRedirect).open(req, timeout=10) as r:
+                return r.status, dict(r.headers), r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, dict(e.headers), e.read()
+
+    def test_listed_after_the_register(self):
+        p = self.get("/hub/api/pages")
+        self.assertEqual([x["key"] for x in p["pages"]], ["cut", "board-1"])  # the register's "cut" stays its own
+        self.assertEqual(p["pages"][0]["filter"], "audio")
+        self.assertEqual([f["key"] for f in p["filters"]], ["audio", "board"])
+
+    def test_open(self):
+        code, headers, _ = self.open("board-1")
+        self.assertEqual((code, headers["Location"]), (302, "http://127.0.0.1:9123/app?t=local"))
+        self.assertEqual(self.open("doc")[1]["Location"], "/team/doc.html")
+        code, headers, body = self.open("slow")
+        self.assertEqual((code, body), (200, b"<p>starting</p>"))
+        self.assertTrue(headers["Content-Type"].startswith("text/html"))
+        code, _, body = self.open("broken")
+        self.assertEqual((code, json.loads(body)), (503, {"error": "would not start"}))
+        self.assertEqual(self.open("nobody")[0], 404)
+
+    def test_stop(self):
+        self.assertEqual(self.post("/hub/api/stop", {"key": "board-1"}), (200, {"state": "stopped"}))
+        self.assertEqual(hubproto.provider().stopped, ["board-1"])
+        self.assertEqual(self.post("/hub/api/stop", {"key": "nobody"})[0], 404)
+        self.assertEqual(self.post("/hub/api/stop", {"key": "cut"}), (200, {"state": "stopped"}))  # the register's
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):
         return None

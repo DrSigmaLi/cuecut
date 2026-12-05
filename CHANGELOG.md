@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 (2026-12-06)
+
+- **A provider's own pages.** A provider's `pages()` adds rows to Pages for review pages that are not CueCut
+  folders, such as another local tool with its own server. `/hub/open/<key>` and **Stop** hand a key the register
+  does not hold to the provider's `open_page(key, request)` and `stop_page(key)`: open answers a URL, a port on
+  this machine (the browser's host name is kept), an error, or a page of its own (docs/HUB.md, "Provider").
+
 ## 0.3.0 (2026-12-06)
 
 - **A hub provider can run your whole production desk.** `cuecut hub` loads the provider when it starts and calls
