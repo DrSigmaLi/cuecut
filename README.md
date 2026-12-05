@@ -255,6 +255,11 @@ click on the picture previews it over the player at the spot. **Pick**, or the d
 choice and moves to the next spot still to pick; `↑` `↓` step through the spots, `Esc` closes the picker.
 **Pick one by one** in the tab opens it on the first spot to pick.
 
+The picker follows the playhead. Moved into a spot that is still to pick and has more than one candidate (by a drag,
+a click, the arrow keys; not while playing), it opens by itself. Once the spot is picked it opens only on a click.
+Whichever way it opened, it closes when the playhead leaves the spot; closed with `Esc` inside a spot, it stays closed
+until the playhead leaves it.
+
 `thumb` and `preview` are an http(s) URL, a path inside the folder (or its root), or an absolute path inside a
 **choice folder**: `"choice_dirs": ["/media/library"]` in `~/.cuecut/config.json`, or in review.json once the folder
 is trusted (`cuecut trust <folder>`), since a folder from someone else must not expose your disk.

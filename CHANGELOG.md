@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.11 (2026-12-05)
+
+- **The picker follows the playhead.** Moved into a spot that is still to pick and has more than one candidate (a
+  drag on the timeline, a click, the arrow keys; not while playing), the picker opens by itself. Once the spot is
+  picked it opens only on a click on its block, card or chip, for picking again. Whichever way it opened, it closes
+  when the playhead leaves the spot. Closed with `Esc` inside a spot, it stays closed until the playhead leaves it.
+
 ## 0.2.10 (2026-12-05)
 
 - **Choices: a picker under the timeline.** The candidates of a spot no longer sit two to a row in the side

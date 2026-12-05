@@ -594,6 +594,7 @@ function openPicker(id, {seek = true} = {}) {
   if (!s) return;
   if (S.previewing) closePreview();
   S.picker = id;
+  pickerOpenedAt = performance.now();
   if (seek) { S.player?.pause(); S.player?.seek(s.t); }
   renderPicker();
   renderChoices();
@@ -601,8 +602,26 @@ function openPicker(id, {seek = true} = {}) {
   if (card && S.tab === 'choices') card.scrollIntoView({block: 'nearest'});
   drawTimeline();
 }
+// The picker follows the playhead. Moved (not playing) into a spot that is still to pick, it opens by itself; once the
+// spot is picked it opens only on a click (its block on the lane, its card, a chip). Whichever way it opened, it closes
+// when the playhead leaves the spot. Closed by hand inside a spot, it stays closed until the playhead leaves it.
+const spotEnd = (s) => (s.t2 != null ? s.t2 : s.t + 3);
+const inSpot = (s, now) => now >= s.t - 0.05 && now < spotEnd(s) + 0.05;
+let pickerDismissed = null, pickerOpenedAt = 0;
+function followPicker(now, playing) {
+  if (!S.choices.length || S.previewing) return;
+  const cur = S.picker && S.choices.find((x) => x.id === S.picker);
+  // a seek that opened the picker may not have landed yet: give it a moment before reading "left the spot"
+  if (cur && !inSpot(cur, now) && performance.now() - pickerOpenedAt > 600) { closePicker(); return; }
+  if (pickerDismissed && !inSpot(pickerDismissed, now)) pickerDismissed = null;
+  if (cur || playing) return;
+  const s = S.choices.find((x) => x.state === 'open' && x.candidates.length > 1 && inSpot(x, now));
+  if (s && pickerDismissed?.id !== s.id) openPicker(s.id, {seek: false});
+}
 function closePicker() {
   if (S.previewing) closePreview();
+  const cur = S.picker && S.choices.find((x) => x.id === S.picker);
+  if (cur && inSpot(cur, S.player?.time() ?? -1)) pickerDismissed = cur;
   S.picker = null;
   renderPicker();
   renderChoices();
@@ -1032,6 +1051,7 @@ function tick() {
       if (row) { row.classList.add('here'); if (S.tab === 'cues' && p.playing()) row.scrollIntoView({block: 'nearest'}); }
     }
     markHere();
+    followPicker(now, p.playing());
     drawTimeline();
   }
   requestAnimationFrame(tick);
