@@ -56,6 +56,13 @@ class PickFolder(unittest.TestCase):
         self.assertEqual(st["approved"]["picks"], [{"id": "t2", "rank": 1, "notes": []}])
         self.assertIn("review.json", [x["path"] for x in st["approved"]["files"]])
 
+    def test_a_round_reached_without_the_api_is_still_in_pick_mode(self):
+        from cuecut import rounds
+        r = rounds.for_config(config.load(self.folder))
+        self.assertIsNotNone(r.ranked)
+        with self.assertRaises(api.RoundError):
+            r.handback()  # no note
+
     def test_picks_are_checked(self):
         r = self.f.ranked
         for bad in (["c01", "c01"], ["nope"], ["c01", "c02", "c03", "c04"], "c01"):

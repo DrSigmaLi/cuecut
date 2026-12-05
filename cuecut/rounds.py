@@ -351,4 +351,8 @@ def for_config(cfg, notes: NoteStore | None = None) -> RoundStore:
             + [p for it in cfg.items for p in it["images"]] \
             + ([cfg.folder / "review.json"] if cfg.pick else [])  # board: every picture; pick: the items' text too
 
-    return RoundStore(notes, cut_files, cfg.root)
+    store = RoundStore(notes, cut_files, cfg.root)
+    if cfg.pick:  # pick mode follows the folder, however its round is reached
+        from .ranked import Ranked  # noqa: PLC0415
+        store.ranked = Ranked(cfg, notes)
+    return store
