@@ -77,6 +77,14 @@ accepts actions, so a server that must refuse changes refuses them itself.
 `groups[group]`, or by the task's own `group_label`), opens the groups named in `urgent` and the short ones, and
 collapses the rest. `item` makes the label open the detail panel; `open` is a link the **Open** button follows.
 
+`acted` (optional) says the task has been dealt with since the list was counted, for a provider whose list is
+counted every few minutes: `{kind, at, n, label, tip}`. `kind` is `approved` or `handed_back` (done: the row is
+dimmed and moves to the end of its group) or `marked` (notes or picks made, the turn not handed back: an amber
+mark, `n` of them). `at` is an ISO time. `label` and `tip` replace the page's own words. A provider reads it from
+the review folder with `api.Folder.activity()`. The page also keeps its own record, in the browser: a task whose
+button or answer posted is marked **Answered**, one whose **Open** was clicked **Opened**; a record goes when the
+task leaves the list, or after three days.
+
 ## Progress
 
 - `columns`: `[{key, label, sub}]`, the stage columns. A row's `cells[key]` is `{state, short, detail, open}` with

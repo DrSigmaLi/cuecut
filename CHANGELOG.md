@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.6 (2026-12-06)
+
+- **Hub: handled tasks are marked.** A task the reviewer has dealt with no longer looks untouched until the
+  provider's next count. A task may carry `acted` (`{kind, at, n}`): approved or handed back dims the row, adds
+  "✓ Approved 10:41" and moves it to the end of its group; notes made but not handed back add an amber mark. The
+  page also remembers, in the browser, a task whose button or answer posted (**Answered**) and one whose **Open**
+  was clicked (**Opened**) (docs/HUB.md, "Tasks").
+- **`api.Folder.activity()`**: what the reviewer has done since the turn last came to them (approved, handed back,
+  marked, or nothing), read from the event feed; `events.by_reviewer` tells a reviewer's step from the agent's.
+- **Hub Overview: owner-coloured arrows fill their step again.** An arrow with an owner's colour carried the owner
+  pill's class and shrank to a 14 px pill; it now spans its column and moves like the others.
+- **Hub: "Open links in a new tab" works.** The setting wrote a broken attribute and every link opened in place.
+
 ## 0.4.5 (2026-12-06)
 
 - **Changed spots on the time ruler.** After a hand-back, a pink strip (`--changed`) along the foot of the ruler

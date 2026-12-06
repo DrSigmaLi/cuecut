@@ -1,3 +1,3 @@
 """CueCut: watch a video or audio cut in the browser, leave timestamped notes, and let an agent answer them."""
 
-__version__ = "0.4.5"
+__version__ = "0.4.6"

@@ -58,6 +58,12 @@
   .task .ref { color: var(--muted); font-size: 12px; }
   .task .act { display: flex; gap: 6px; align-items: center; }
   .task .act .note { display: inline-flex; gap: 4px; } .task .act .note input { width: 220px; }
+  /* a task already handled (the server's `acted`, or a button pressed in this browser): marked, dimmed, last */
+  .acted { display: inline-block; font-size: 12px; line-height: 18px; padding: 0 7px; border-radius: 9px; white-space: nowrap; border: 1px solid var(--line); color: var(--muted); }
+  .acted.done { border-color: var(--checked); color: var(--checked); font-weight: 600; }
+  .acted.wait { border-color: var(--open); color: var(--open); }
+  .task.handled > .who, .task.handled > .what { opacity: .5; }
+  .task.handled .act .btn.primary { background: transparent; color: var(--muted); border-color: var(--line); }
   .when { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
   .when small { font-weight: 400; font-size: 11px; margin-right: 2px; opacity: .85; }
   .when.done { color: var(--checked); } .when.scheduled { color: var(--accent); } .when.planned, .when.wip { color: var(--doing); }
@@ -188,10 +194,11 @@
   .fa.wait { height: 4px; background: var(--open); } .fa.wait::after { border-left-color: var(--open); }
   .fa.bad { height: 3px; background: var(--danger); } .fa.bad::after { border-left-color: var(--danger); }
   .fa.skip { background: none; border-top: 2px dotted var(--line); height: 0; opacity: .6; }
-  /* an owner's colour (--own, from the server's `owners`) on the arrows still ahead; an arrow nobody owns is not moving */
-  .fa.own.todo { background: color-mix(in srgb, var(--own) 45%, transparent); } .fa.own.todo::after { border-left-color: color-mix(in srgb, var(--own) 45%, transparent); }
-  .fa.own.wip { background: repeating-linear-gradient(90deg, var(--own) 0 8px, color-mix(in srgb, var(--own) 35%, transparent) 8px 12px); background-size: 24px 5px; }
-  .fa.own.wip::after { border-left-color: var(--own); }
+  /* an owner's colour (--own, from the server's `owners`) on the arrows still ahead; an arrow nobody owns is not moving.
+     The modifier is `by`, not `own`: `.own` is the owner pill, and an arrow carrying it shrank to a pill (0.4.6). */
+  .fa.by.todo { background: color-mix(in srgb, var(--own) 45%, transparent); } .fa.by.todo::after { border-left-color: color-mix(in srgb, var(--own) 45%, transparent); }
+  .fa.by.wip { background: repeating-linear-gradient(90deg, var(--own) 0 8px, color-mix(in srgb, var(--own) 35%, transparent) 8px 12px); background-size: 24px 5px; }
+  .fa.by.wip::after { border-left-color: var(--own); }
   .fa.unowned.wip { animation: none; background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 8px); height: 3px; }
   .fa.unowned.wip::after { border-left-color: var(--muted); border-width: 5px 0 5px 7px; right: -6px; }
   .flowt td.fo { padding: 0 4px; white-space: nowrap; overflow: hidden; }
@@ -264,7 +271,11 @@ const L = {
        flow: 'Overview', turn_human: 'You', turn_agent: 'Agent', turn_idle: 'Idle', turn_done: 'Done', turn_bad: 'Problem',
        c_human: 'Your move', c_agent: "Agent's move", c_idle: 'Nobody on it', legBox: 'person', legArrow: 'agent',
        legWait: 'your move', legWip: "agent's move", legDone: 'done', legTodo: 'not yet', waitingHere: '{n} waiting for a person here',
-       workingHere: '{n} with an agent here', owner: 'Owner', noOwner: 'nobody', noOwnerTip: 'No agent is responsible for this project'},
+       workingHere: '{n} with an agent here', owner: 'Owner', noOwner: 'nobody', noOwnerTip: 'No agent is responsible for this project',
+       acted_approved: 'Approved', acted_handed_back: 'Handed back', acted_answered: 'Answered', acted_opened: 'Opened',
+       acted_marked: '{n} marked, not handed back', acted_marked0: 'Marked, not handed back',
+       actedTip: 'Handled after this list was counted; it leaves the list at the next count.',
+       openedTip: 'Opened in this browser; nothing handed back yet.'},
   zh: {tasks: '任务', progress: '进度', pages: '审阅页', resources: '硬件资源', search: '筛选', todo: '待办',
        doing: '进行中', done: '已完成', all: '全部', lists: '列表', open: '打开', stop: '停止', save: '保存', clear: '清除',
        mark: '标记', back: '← 返回', close: '关闭（Esc）', loading: '读取中…', none: '这里没有内容。', nomatch: '没有匹配的内容。',
@@ -283,7 +294,10 @@ const L = {
        flow: '总览', turn_human: '你', turn_agent: '代理', turn_idle: '停着', turn_done: '完成', turn_bad: '异常',
        c_human: '轮到你', c_agent: '轮到代理', c_idle: '没人在做', legBox: '人工', legArrow: '代理',
        legWait: '轮到你', legWip: '轮到代理', legDone: '已完成', legTodo: '未到', waitingHere: '{n} 个在这里等人',
-       workingHere: '{n} 个在这里等代理', owner: '负责', noOwner: '无人', noOwnerTip: '没有代理负责这个项目'},
+       workingHere: '{n} 个在这里等代理', owner: '负责', noOwner: '无人', noOwnerTip: '没有代理负责这个项目',
+       acted_approved: '已通过', acted_handed_back: '已交回', acted_answered: '已回答', acted_opened: '已打开',
+       acted_marked: '已标注 {n} 处，未交回', acted_marked0: '已标注，未交回',
+       actedTip: '这次统计之后已经处理过；下次统计后会移出列表。', openedTip: '在这个浏览器里打开过；还没有交回。'},
 };
 /* a server may rename any interface word through manifest.labels ({key: text or {en, zh}}) */
 const t = (k, v = {}) => {
@@ -311,7 +325,7 @@ function loadPrefs() {
   HIDDEN = Array.isArray(h) ? h : Array.isArray(d.hidden_tabs) ? d.hidden_tabs : [];
   document.body.classList.toggle('nodetails', !FEAT.details);
 }
-const tgt = () => FEAT.newtab ? ' ${tgt()}' : '';
+const tgt = () => FEAT.newtab ? ' target="_blank" rel="noopener"' : '';
 let tab = recall('cuecut-hub-tab', '');  // '' until the manifest names the first tab
 const sub = {flow: recall('cuecut-hub-sub-flow', null), tasks: recall('cuecut-hub-sub-tasks', 'todo'), progress: recall('cuecut-hub-sub-progress', ''), pages: recall('cuecut-hub-sub-pages', 'all')};
 const q = () => $('search').value.trim().toLowerCase();
@@ -356,8 +370,10 @@ function renderTasks(el) {
   const groups = new Map();
   for (const x of items) { const g = tx((T.groups || {})[x.group] || x.group_label) || t(x.group || ''); if (!groups.has(g)) groups.set(g, {key: x.group, rows: []}); groups.get(g).rows.push(x); }
   const urgent = new Set(T.urgent || []);
+  pruneMarks();
   el.innerHTML = head + [...groups].map(([g, {key, rows}]) => {
     const open = q() || urgent.has(key) || rows.length <= 15;
+    rows = [...rows].sort((a, b) => handled(a) - handled(b));  /* handled ones last, the rest in the server's order */
     return `<details class="card" ${open ? 'open' : ''} data-g="${esc(sub.tasks + ':' + g)}"><summary>${esc(g)}<small>${rows.length}</small></summary>${rows.slice(0, 300).map(taskRow).join('')}${rows.length > 300 ? `<div class="task hn">${t('more', {n: rows.length - 300})}</div>` : ''}</details>`;
   }).join('');
   el.querySelectorAll('details[data-g]').forEach((d) => { const k = 'cuecut-hub-open-' + d.dataset.g, v = recall(k, null); if (v !== null && !q()) d.open = v === '1'; d.addEventListener('toggle', () => remember(k, d.open ? '1' : '0')); });
@@ -371,9 +387,48 @@ function taskRow(x) {
     const k = `${a.action}|${a.target ?? x.id ?? ''}`;
     return `<span class="note"><input class="f" data-note="${esc(k)}" placeholder="${esc(tx(a.placeholder || ''))}" value="${esc(NOTES[k] || '')}"><button data-act='${attr}'>${esc(a.label)}</button></span>`;
   }).join('');
-  return `<div class="task"><div class="who">${label}<small>${x.sub ? esc(x.sub) : '&nbsp;'}</small></div>
+  const a = actedOf(x);
+  return `<div class="task${handled(x) ? ' handled' : ''}" data-rk="${esc(rowKey(x))}"><div class="who">${label}<small>${x.sub ? esc(x.sub) : '&nbsp;'}</small></div>
     <div class="what">${esc(x.text)}${x.ref ? ` <span class="ref">${esc(x.ref)}</span>` : ''}</div>
-    <div class="act">${x.when ? whenHtml(x.when) : ''}${acts}${openBtn(x.open, sub.tasks === 'todo')}</div></div>`;
+    <div class="act">${a ? actedHtml(a) : ''}${x.when ? whenHtml(x.when) : ''}${acts}${openBtn(x.open, sub.tasks === 'todo')}</div></div>`;
+}
+/* Handled tasks. A provider's task list is counted every so often, so a task the reviewer has just dealt with stays
+   on it until the next count. Two things mark it before then:
+   - the server's `acted` on the task, {kind, at, n, label, tip}: kind "approved", "handed_back" (done) or "marked"
+     (notes or picks made, the turn not handed back), read from the review folder (api.Folder.activity);
+   - this browser's own record (localStorage `cuecut-hub-acted`, by task): "answered" when an action button or a
+     free-text answer posted, "opened" when its Open button was clicked. Kept 3 days, and dropped once the server's
+     list no longer has the task.
+   A done mark dims the row and moves it to the end of its group. */
+const MARKS_KEY = 'cuecut-hub-acted', MARK_DAYS = 3;
+let MARKS = {};
+try { MARKS = JSON.parse(localStorage.getItem(MARKS_KEY)) || {}; } catch { MARKS = {}; }
+const rowKey = (x) => JSON.stringify([x.group || '', tx(x.label) || '', tx(x.text) || '', x.open || '', x.id ?? ((x.actions || [])[0] || {}).target ?? '']);
+function mark(rk, kind) { if (!rk) return; MARKS[rk] = {kind, at: Date.now()}; remember(MARKS_KEY, JSON.stringify(MARKS)); }
+function pruneMarks() {
+  const B = (D.tasks && D.tasks.buckets) || {}, live = new Set(Object.values(B).flat().map(rowKey)), old = Date.now() - MARK_DAYS * 864e5;
+  if (!live.size) return;
+  let changed = false;
+  for (const k of Object.keys(MARKS)) if (!live.has(k) || MARKS[k].at < old) { delete MARKS[k]; changed = true; }
+  if (changed) remember(MARKS_KEY, JSON.stringify(MARKS));
+}
+const DONE_KINDS = ['approved', 'handed_back', 'answered'];
+function actedOf(x) {
+  const s = x.acted && x.acted.kind ? x.acted : null, m = MARKS[rowKey(x)];
+  if (s && (DONE_KINDS.includes(s.kind) || !m || !DONE_KINDS.includes(m.kind))) return s;  /* the server's word wins unless this browser saw more */
+  return m || s;
+}
+const handled = (x) => { const a = actedOf(x); return a && DONE_KINDS.includes(a.kind) ? 1 : 0; };
+function hm(at) {
+  const d = new Date(typeof at === 'number' ? at : Date.parse(at)); if (isNaN(d)) return '';
+  const p = (n) => String(n).padStart(2, '0'), today = new Date().toDateString() === d.toDateString();
+  return `${today ? '' : `${p(d.getMonth() + 1)}-${p(d.getDate())} `}${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function actedHtml(a) {
+  const done = DONE_KINDS.includes(a.kind), n = a.n ?? 0;
+  const label = a.label ? tx(a.label) : a.kind === 'marked' ? t(n ? 'acted_marked' : 'acted_marked0', {n}) : t('acted_' + a.kind);
+  const tip = a.tip ? tx(a.tip) : t(a.kind === 'opened' ? 'openedTip' : 'actedTip');
+  return `<span class="acted${done ? ' done' : a.kind === 'marked' ? ' wait' : ''}" title="${esc(tip)}">${done ? '✓ ' : ''}${esc(label)}${a.at ? ' ' + hm(a.at) : ''}</span>`;
 }
 
 /* ------------------------------------------------------------------ overview */
@@ -422,8 +477,8 @@ function renderFlow(el) {
     const who = OW && s.kind === 'agent' && (st === 'wip' || st === 'todo') ? '\n' + t('owner') + '：' + (o ? owLabel(o) : t('noOwner')) : '';
     const tip = esc(`${tx(s.label)}${s.sub ? ' · ' + tx(s.sub) : ''}：${stateWord[st]}${c.tip ? '\n' + tx(c.tip) : ''}${who}`);
     if (s.kind === 'agent') {
-      const own = !OW ? '' : o && owColor(o) ? ' own' : !o ? ' unowned' : '';
-      return `<td class="fs" title="${tip}"><span class="fa ${st}${own}"${own === ' own' ? owStyle(o) : ''}></span></td>`;
+      const own = !OW ? '' : o && owColor(o) ? ' by' : !o ? ' unowned' : '';
+      return `<td class="fs" title="${tip}"><span class="fa ${st}${own}"${own === ' by' ? owStyle(o) : ''}></span></td>`;
     }
     const text = esc(c.label ?? s.short ?? s.label);
     return `<td class="fs" title="${tip}">${c.open ? `<a class="fb ${st}" href="${esc(c.open)}" ${tgt()}>${text}</a>` : `<span class="fb ${st}">${text}</span>`}</td>`;
@@ -627,17 +682,22 @@ async function doAction(body, msgEl, btn) {
     if (!confirm((body.confirm ? tx(body.confirm) + '\n' : '') + v)) return;
     body.value = v; delete body.input; delete body.confirm; delete NOTES[f.dataset.note];
   }
-  if (body.confirm && !confirm(body.confirm)) return;
+  if (body.confirm && !confirm(body.confirm)) return false;
   delete body.confirm;
   if (btn) btn.disabled = true;
   if (msgEl) { msgEl.className = 'msg hn'; msgEl.textContent = t('saving'); }
+  let ok = false;
   try {
     const r = await post('/hub/api/action', body);
     if (msgEl) { msgEl.className = 'msg ok'; msgEl.textContent = r.message || t('saved'); }
-    D.saved = Date.now(); loadSlow();
+    D.saved = Date.now(); ok = true;
+    const rk = btn && btn.closest('.task') && btn.closest('.task').dataset.rk;  /* a task's button: mark it answered now */
+    if (rk) { mark(rk, 'answered'); render(); }
+    loadSlow();
   } catch (e) { if (msgEl) { msgEl.className = 'msg err'; msgEl.textContent = e.message; } else alert(e.message); }
   finally { if (btn) btn.disabled = false; }
   if (tab === 'resources') loadResources();
+  return ok;
 }
 async function openDoc(name) {
   const r = $('reader'); r.hidden = false;
@@ -685,6 +745,12 @@ document.addEventListener('click', (ev) => {
     if (!spec.clear && spec.kind === 'number') { value = parseInt(value, 10); if (!(value >= 0)) { line.querySelector('.msg').textContent = '?'; return; } }
     return doAction({action: spec.action, item: D.itemId, value, confirm: spec.confirm}, line.querySelector('.msg'), e);
   }
+});
+/* a task's Open button: remember that it was opened (the link still opens; a stronger mark is not overwritten) */
+document.addEventListener('click', (ev) => {
+  const a = ev.target.closest('.task a.btn'), rk = a && a.closest('.task').dataset.rk;
+  if (!rk || (MARKS[rk] && MARKS[rk].kind !== 'opened')) return;
+  mark(rk, 'opened'); setTimeout(render, 0);
 });
 document.addEventListener('change', (ev) => {
   const e = ev.target;

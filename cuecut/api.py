@@ -145,6 +145,24 @@ class Folder:
     def last_seq(self) -> int:
         return _events.last_seq(self.state_dir / _events.FILE)
 
+    def activity(self) -> dict:
+        """What the reviewer has done since the turn last came to them (the agent's last `ready`, or the start), for a
+        task list that must show a task as handled before its own next count: {turn, kind, at, notes, picks}.
+        kind: "approved" (the cut is approved), "handed_back" (the turn is the agent's), "marked" (the reviewer added
+        or changed notes or picks but kept the turn), or None (nothing yet). at: the last reviewer step, or None."""
+        st = self.round()
+        acts: list[dict] = []
+        for ev in self.events():
+            if ev["kind"] == "round.ready":
+                acts = []
+            elif _events.by_reviewer(ev):
+                acts.append(ev)
+        kind = ("approved" if st["turn"] == "approved" else "handed_back" if st["turn"] == "agent"
+                else "marked" if acts else None)
+        return {"turn": st["turn"], "kind": kind, "at": acts[-1]["at"] if acts else None,
+                "notes": len({e["note"] for e in acts if e["kind"].startswith("note.")}),
+                "picks": sum(1 for e in acts if e["kind"] in ("choice.picked", "choice.cleared", "pick.ranked"))}
+
     # ------------------------------------------------------------------ the page
     def serve(self, port: int = 8791, *, lan: bool = False, idle_exit: int = 0, open_browser: bool = False) -> None:
         """Serve the review page for this folder until stopped (or idle for `idle_exit` seconds)."""

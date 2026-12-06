@@ -135,7 +135,7 @@ class ApiTest(Folder):
     CONTRACT = ["API_VERSION", "STATUSES", "ConfigError", "NoteError", "RoundError", "Folder", "open_folder",
                 "lan_token", "submit", "GateRefused"]
     FOLDER_METHODS = ["path", "title", "state_dir", "notes", "note", "add", "start", "reply", "set_status", "round",
-                      "ready", "wait", "events", "last_seq", "serve"]
+                      "ready", "wait", "events", "last_seq", "serve", "activity"]
 
     def test_the_contract_names_exist(self):
         from cuecut import api
@@ -163,6 +163,33 @@ class ApiTest(Folder):
         with self.assertRaises(KeyError):
             f.start("n9999")
         self.assertEqual(f.wait(timeout=0)[0], "timeout")
+
+    def test_activity_counts_only_the_reviewers_steps_since_the_last_ready(self):
+        from cuecut import api
+        f = api.open_folder(self.dir)
+        self.assertEqual(f.activity(), {"turn": "reviewer", "kind": None, "at": None, "notes": 0, "picks": 0})
+        n = f.add(0.1, "too loud")
+        a = f.activity()
+        self.assertEqual((a["kind"], a["notes"]), ("marked", 1))  # a note, the turn still the reviewer's
+        self.round.handback()
+        self.assertEqual(f.activity()["kind"], "handed_back")
+        f.start(n["id"])
+        f.reply(n["id"], "-3 dB", done=True)  # the agent's changes are not the reviewer's
+        f.ready("v02")
+        self.assertEqual(f.activity()["kind"], None)  # a ready starts the count again
+        f.set_status(n["id"], "checked")  # the reviewer checking the reply is a step of theirs
+        a = f.activity()
+        self.assertEqual((a["kind"], a["notes"]), ("marked", 1))
+        self.assertIsNotNone(a["at"])
+
+    def test_by_reviewer_tells_the_agents_note_changes_apart(self):
+        ev = lambda kind, **changed: {"kind": kind, "data": {"changed": changed}}  # noqa: E731
+        self.assertFalse(events.by_reviewer(ev("note.updated", reply="done", status="done")))
+        self.assertFalse(events.by_reviewer(ev("note.updated", status="doing")))
+        self.assertTrue(events.by_reviewer(ev("note.updated", status="checked")))
+        self.assertTrue(events.by_reviewer(ev("note.updated", text="louder")))
+        self.assertTrue(events.by_reviewer({"kind": "round.approved", "data": {}}))
+        self.assertFalse(events.by_reviewer({"kind": "round.ready", "data": {}}))
 
     def test_the_page_server_writes_through_a_given_folder(self):
         from cuecut import api

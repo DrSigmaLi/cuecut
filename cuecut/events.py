@@ -61,6 +61,25 @@ KINDS = {
     "pick.ranked": ("picks",),
 }
 FILE = "events.jsonl"
+# A note change that only the agent makes: a reply, or the status it sets while it works. Every other change, and
+# every kind in REVIEWER_KINDS, is the reviewer's.
+AGENT_STATUSES = ("doing", "done")
+REVIEWER_KINDS = ("note.created", "note.deleted", "round.handback", "round.approved", "round.reopened",
+                  "choice.picked", "choice.cleared", "pick.ranked")
+
+
+def by_reviewer(ev: dict) -> bool:
+    """Whether an event is a step the reviewer took (api.Folder.activity)."""
+    kind = ev.get("kind")
+    if kind in REVIEWER_KINDS:
+        return True
+    if kind != "note.updated":
+        return False
+    changed = dict((ev.get("data") or {}).get("changed") or {})
+    changed.pop("reply", None)
+    if changed.get("status") in AGENT_STATUSES:
+        changed.pop("status")
+    return bool(changed)
 
 
 def now_iso_tz() -> str:
