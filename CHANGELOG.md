@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.9 (2026-12-08)
+
+- **A dropped pick no longer blocks approval for good.** When the agent's offer stops listing the candidate the
+  reviewer picked and the slot is `settled`, the slot now counts as settled, not as a pick still waiting. Before, the
+  approval stayed disabled and handing back could not help: only the reviewer can change a pick, so the round went
+  back and forth. The pick is kept and still flagged `gone` on the page, and the reviewer may pick again.
+
 ## 0.4.8 (2026-12-06)
 
 - **A brief beside the work.** `review.json` may carry `"brief": [{"label", "text"}]`, background the reviewer reads

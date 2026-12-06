@@ -112,6 +112,30 @@ class PickTest(ChoicesFolder):
         a1 = next(s for s in self.f.choices() if s["id"] == "A1")
         self.assertTrue(a1["pick"]["gone"])
 
+    def test_a_dropped_pick_on_a_settled_slot_does_not_block_approval(self):
+        # the reviewer keeps what the cut shows; the agent replaces that candidate with the same picture under a
+        # new id and settles on it. Only the reviewer can change a pick, so counting it as waiting would block for good
+        doc = json.loads(json.dumps(OFFER))
+        doc["slots"][0]["candidates"].append({"id": "keep", "title": "what the cut shows"})
+        self.offer(doc)
+        self.f.picks.pick("A1", "keep")
+        self.assertEqual(self.states()["A1"], "picked")
+        doc["slots"][0]["candidates"] = [{"id": "lib1", "title": "the same picture, registered"}]
+        doc["slots"][0]["settled"] = "lib1"
+        self.offer(doc)
+        a1 = next(s for s in self.f.choices() if s["id"] == "A1")
+        self.assertEqual(a1["state"], "settled")
+        self.assertTrue(a1["pick"]["gone"])
+        self.assertEqual(self.f.pending_picks(), [])
+        self.assertEqual(self.f.round()["picked_choices"], 0)
+
+    def test_a_dropped_pick_on_an_unsettled_slot_still_waits(self):
+        self.f.picks.pick("A1", "c1")
+        doc = json.loads(json.dumps(OFFER))
+        doc["slots"][0]["candidates"] = doc["slots"][0]["candidates"][1:]
+        self.offer(doc)
+        self.assertEqual(self.states()["A1"], "picked")
+
 
 class RoundTest(ChoicesFolder):
     def test_open_and_picked_choices_block_an_approval(self):

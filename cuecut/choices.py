@@ -220,7 +220,10 @@ class Choices:
 
     @staticmethod
     def state_of(slot: dict, pick: dict | None) -> str:
-        if pick and pick.get("candidate") != slot.get("settled"):
+        """A pick the offer no longer has (`gone`) on a slot the agent has settled is answered: the agent replaced
+        that candidate and says what the cut uses. Counting it as waiting would block approval for good, since only
+        the reviewer can change a pick. The pick stays, flagged, and the reviewer may still pick again."""
+        if pick and pick.get("candidate") != slot.get("settled") and not (pick.get("gone") and slot.get("settled")):
             return "picked"
         if slot.get("settled"):
             return "settled"
