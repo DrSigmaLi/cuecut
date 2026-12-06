@@ -45,7 +45,7 @@ Every change to a folder's notes or round is one JSON line in `<folder>/.review/
 | `gate.failed` | `{"gate", "before", "exit", "output"}`: a gate refused a step; nothing else changed |
 | `choice.picked` | `{"slot", "candidate", "previous", "label"}`: the reviewer picked a candidate (README, "Choices"); `note` is null |
 | `choice.cleared` | `{"slot", "previous"}`: the reviewer withdrew a pick |
-| `pick.ranked` | `{"picks": [item ids]}`: pick mode, the reviewer's ranking changed (README, "Pick mode"). In pick mode `round.handback` also carries `"ranked"`, and `round.approved` carries `"picks": [{"id", "rank", "notes"}]` |
+| `pick.ranked` | `{"picks": [item ids]}`: pick mode, the reviewer's ranking changed (README, "Pick mode"). In pick mode `round.handback` also carries `"ranked"`, and `round.approved` carries `"picks": [{"id", "rank", "notes"}]`, plus `"page_notes": [text]` when a note on the whole page (no `cue`) is open |
 
 An approval that stops counting because a file changed writes no event; `round` shows it (`approved.current` is
 false).

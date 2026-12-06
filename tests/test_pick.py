@@ -101,6 +101,24 @@ class PickFolder(unittest.TestCase):
             cli.main(["notes", str(self.folder), "wait", "--timeout", "0"])
         self.assertIn("RANK 2 c01  notes: words bigger", out.getvalue())
 
+    def test_a_page_note_hands_back_alone_and_rides_with_an_approval(self):
+        f = self.f
+        n = f.add(0, "none of these works: the faces are too small", cue=None)  # on the whole page, no item
+        self.assertEqual(f.round()["open_notes"], 1)
+        st, made = f.rounds.handback()  # a page note alone is enough to hand back
+        self.assertTrue(made)
+        hb = [e for e in f.events() if e["kind"] == "round.handback"][-1]
+        self.assertEqual(hb["data"]["open"], [n["id"]])
+        f.ready("new set")
+        f.ranked.set(["c01", "c02", "c03"])
+        st = f.rounds.approve()
+        self.assertEqual(st["approved"]["page_notes"], ["none of these works: the faces are too small"])
+        ev = [e for e in f.events() if e["kind"] == "round.approved"][-1]
+        self.assertEqual(ev["data"]["page_notes"], ["none of these works: the faces are too small"])
+        f.rounds.reopen()
+        f.set_status(n["id"], "checked")
+        self.assertNotIn("page_notes", f.rounds.approve()["approved"])  # a closed page note is not recorded
+
     def test_http(self):
         srv, _app = make_server(config.load(self.folder), port=0)
         threading.Thread(target=srv.serve_forever, daemon=True).start()

@@ -142,8 +142,10 @@ A `review.json` that names `items` and no `media` reviews a set of pictures, suc
 ]}
 ```
 
-The page shows every item large, one under another, with its notes and a field to add one. A note is on an item:
-its `cue` is the item's id (`cuecut notes ... list` prints `item f02`), its `t` the item's position. **An item with no
+The page shows every item large, one under another, with its notes; **+ Note** on an item opens a field to add one.
+A note is on an item: its `cue` is the item's id (`cuecut notes ... list` prints `item f02`), its `t` the item's
+position. The line **On the whole page** above the items takes a page note, on no item (`cue` empty, listed as
+`whole page`): "none of these works" needs no item to hang on, and it is handed back like any note. **An item with no
 open note passes**, so there is nothing to click on a picture that is fine; **Approve this board** passes the whole
 board, and like a cut it is refused while a note is open. Hand back, `wait`, `reply`, `ready` and the hub work as for
 a cut, and the approval records every picture's sha256. A picture that is not on disk shows as a gap.
@@ -157,7 +159,8 @@ covers, takes). An item may then have no picture and carry `fields` (`[{"label":
 see whether it still reads small. Each item gets **Pick**; the picks form a tray of ranks under the header, reordered
 with ↑ ↓ and emptied with ✕. **Approve these 3** needs exactly three picks and is not held back by notes: it records
 the ranked picks with every pick's notes (`round()["approved"]["picks"]`, the `round.approved` event, and `RANK`
-lines from `cuecut notes ... wait`). **Hand back** asks for changes by the notes and needs at least one. While the
+lines from `cuecut notes ... wait`), and every open page note (`approved["page_notes"]`). **Hand back** asks for
+changes by the notes and needs at least one; a page note alone is enough. While the
 picks are approved they cannot change; withdraw the approval first. The page opens brief: each item's label and its
 pictures at one size. **Details** at the top right adds the `fields`, the `sub` line and the `sizes` previews; the
 browser remembers the choice. `python examples/make_board_demo.py pick_demo

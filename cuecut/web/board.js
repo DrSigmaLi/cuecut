@@ -41,6 +41,12 @@ function toast(msg, err = false) {
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const notesOf = (id) => S.notes.filter((n) => n.cue === id);
+// A page note (0.4.7) is on no item: its cue is empty. It says something about the whole board ("none of these work")
+// and is handed back like an item's note; in pick mode an approval records it beside the picks.
+const pageNotes = () => S.notes.filter((n) => !n.cue);
+// An item's note field stays folded behind a small Note button until it is wanted (0.4.7: an open field under every
+// card took a row of each card). Open fields are kept across renders.
+const composing = new Set();
 const openOf = (id) => notesOf(id).filter((n) => ACTIVE.has(n.status)).length;
 
 // ------------------------------------------------------------------------------------------------ items
@@ -77,11 +83,12 @@ function buildItems() {
     group = it.group || group;
     return `${head}<section class="board-item" data-item="${esc(it.id)}">
       <header><strong>${esc(it.label)}</strong><span class="muted">${esc(it.sub)}</span><span class="badge"></span>
+        <button class="ghost note-btn" data-note-open="${esc(it.id)}"></button>
         ${pickMode() ? `<button class="pick-btn" data-pick="${esc(it.id)}"></button>` : ''}</header>
       ${fields}
       ${imgs ? `<div class="board-images">${imgs}</div>` : ''}${sizes}
       <div class="board-notes"></div>
-      <form class="board-composer" data-item="${esc(it.id)}" data-index="${i}">
+      <form class="board-composer" data-item="${esc(it.id)}" data-index="${i}" hidden>
         <textarea rows="1"></textarea><button type="submit" class="primary"></button>
       </form></section>`;
   }).join('');
@@ -100,6 +107,10 @@ function renderItems() {
     sec.querySelector('.board-notes').innerHTML = notes.map(noteHtml).join('');
     sec.querySelector('textarea').placeholder = t(pickMode() ? 'pickPlaceholder' : 'boardPlaceholder');
     sec.querySelector('.board-composer button').textContent = t('boardAdd');
+    sec.querySelector('.board-composer').hidden = !composing.has(id);
+    const nb = sec.querySelector('.note-btn');
+    nb.textContent = composing.has(id) ? t('noteClose') : t('noteOpen');
+    nb.classList.toggle('on', composing.has(id));
     for (const m of sec.querySelectorAll('[data-missing]')) m.textContent = t('missingImage');
     const pb = sec.querySelector('.pick-btn');
     if (pb) {
@@ -112,6 +123,15 @@ function renderItems() {
     }
   }
   renderTray();
+  renderPageNotes();
+}
+function renderPageNotes() {
+  const list = pageNotes();
+  $('pagenotes-list').innerHTML = list.map(noteHtml).join('');
+  $('pagenotes').classList.toggle('has', list.length > 0);
+  $('pagenote-label').textContent = t('pageNoteLabel');
+  $('pagenote').placeholder = t(pickMode() ? 'pageNotePick' : 'pageNoteBoard');
+  $('pagenote-add').textContent = t('boardAdd');
 }
 function renderTray() {
   const tray = $('tray');
@@ -149,9 +169,12 @@ async function addNote(form) {
   const ta = form.querySelector('textarea');
   const text = ta.value.trim();
   if (!text) return;
+  const page = form.id === 'pagecomposer';
   try {
-    await api('/api/notes', {method: 'POST', body: {t: Number(form.dataset.index), text, cue: form.dataset.item}});
+    await api('/api/notes', {method: 'POST', body: page ? {t: 0, text, cue: null}
+      : {t: Number(form.dataset.index), text, cue: form.dataset.item}});
     ta.value = '';
+    if (!page) composing.delete(form.dataset.item);
     await loadNotes();
     await loadRound();
   } catch (e) { toast(`${t('error')}: ${e.message}`, true); }
@@ -243,13 +266,14 @@ async function poll() {
 
 // ------------------------------------------------------------------------------------------------ events
 document.addEventListener('submit', (e) => {
-  const f = e.target.closest('.board-composer');
+  const f = e.target.closest('.board-composer, .page-composer');
   if (!f) return;
   e.preventDefault();
   addNote(f);
 });
 document.addEventListener('keydown', (e) => {
-  const f = e.target.closest?.('.board-composer');
+  const f = e.target.closest?.('.board-composer, .page-composer');
+  if (f && e.key === 'Escape' && f.dataset.item) { composing.delete(f.dataset.item); renderItems(); return; }
   if (f && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); addNote(f); }
 });
 document.addEventListener('click', async (e) => {
@@ -257,6 +281,13 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   try {
     if (b.dataset.filter) { S.filter = b.dataset.filter; renderFilters(); renderItems(); return; }
+    if (b.dataset.noteOpen) {
+      const id = b.dataset.noteOpen;
+      if (composing.has(id)) composing.delete(id); else composing.add(id);
+      renderItems();
+      if (composing.has(id)) document.querySelector(`.board-composer[data-item="${CSS.escape(id)}"] textarea`)?.focus();
+      return;
+    }
     if (b.dataset.pick) {
       const id = b.dataset.pick;
       return setPicks(S.picks.includes(id) ? S.picks.filter((p) => p !== id) : [...S.picks, id]);

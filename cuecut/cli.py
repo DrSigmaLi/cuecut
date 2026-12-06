@@ -42,6 +42,8 @@ _BOARD = {"on": False}  # set by cmd_notes: on a board a note is on an item, so 
 def _line(n: dict) -> str:
     if _BOARD["on"] and n.get("cue"):
         span = f"item {n['cue']}"
+    elif _BOARD["on"]:  # 0.4.7: a note with no item is on the whole board
+        span = "whole page"
     else:
         span = _fmt_t(n["t"]) + (f"-{_fmt_t(n['t2'])}" if n.get("t2") is not None else "")
     s = f"{n['id']}  {span:>17}  [{n['status']}]  {n['text']}"

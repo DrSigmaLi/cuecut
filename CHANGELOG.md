@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.7 (2026-12-06)
+
+- **Page notes on a board.** A line **On the whole page** above the items takes a note on no item (`cue` empty), for
+  what is true of all of them ("none of these works"). It is listed above the items, handed back like an item's note
+  (in pick mode it alone is enough to hand back) and printed as `whole page` by `cuecut notes ... list`. In pick mode
+  an approval records the open page notes as `page_notes` in `round()["approved"]` and the `round.approved` event.
+- **An item's note field is folded.** Each item had an open note field under it, a row per card; it now opens from a
+  small **+ Note** button in the item's header and folds again after saving or on Esc.
+
 ## 0.4.6 (2026-12-06)
 
 - **Hub: handled tasks are marked.** A task the reviewer has dealt with no longer looks untouched until the

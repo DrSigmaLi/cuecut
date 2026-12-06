@@ -59,6 +59,9 @@ const STR = {
     pickedOf: '{n} of {k} picked', approvePicks: 'Approve these {n}', handBackPicks: 'Hand back for changes ({n} notes)',
     confirmApprovePicks: 'Approve these {n} picks, in this order?',
     pickPlaceholder: 'A note on this one (it goes with the pick, or asks for a change)  Enter saves',
+    noteOpen: '+ Note', noteClose: 'Close note', pageNoteLabel: 'On the whole page',
+    pageNotePick: 'A note on all of them, e.g. none of these works, and why  Enter saves',
+    pageNoteBoard: 'A note on the whole board, not on one picture  Enter saves',
   },
   zh: {
     notes: '标注', cues: '台词', stats: '语速', search: '搜索台词和标注（/）',
@@ -118,6 +121,9 @@ const STR = {
     pickedOf: '已选 {n}/{k}', approvePicks: '确认这 {n} 个', handBackPicks: '按备注修改（{n} 条）',
     confirmApprovePicks: '按这个顺序确认这 {n} 个？',
     pickPlaceholder: '给这一项写备注（选中时随它记录，或交回去改）  Enter 保存',
+    noteOpen: '+ 备注', noteClose: '收起备注', pageNoteLabel: '整体备注',
+    pageNotePick: '对全部候选的备注，比如都不行、为什么  Enter 保存',
+    pageNoteBoard: '对整板的备注，不针对某一张  Enter 保存',
   },
 };
 

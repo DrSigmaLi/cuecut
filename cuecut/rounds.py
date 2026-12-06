@@ -85,6 +85,10 @@ class RoundStore:
         return [{"id": p, "rank": i, "notes": [n.get("text", "") for n in notes if n.get("cue") == p]}
                 for i, p in enumerate(picks, 1)]
 
+    def _page_notes(self) -> list[str]:
+        """The text of every open page note (0.4.7: a note with no cue, on the whole board rather than one item)."""
+        return [n.get("text", "") for n in self._active(self.notes.load()["notes"]) if not n.get("cue")]
+
     def _choice_counts(self) -> tuple[list[dict], dict]:
         if not self.choices:
             return [], {"open": 0, "picked": 0}
@@ -180,7 +184,8 @@ class RoundStore:
             "approved": approved and {"at": approved["at"], "round": approved["round"],
                                       "cut": approved["signature"][:12], "current": current,
                                       "files": [{"path": f["path"], "sha256": f["sha256"]} for f in approved["files"]],
-                                      **({"picks": approved["picks"]} if approved.get("picks") else {})},
+                                      **({"picks": approved["picks"]} if approved.get("picks") else {}),
+                                      **({"page_notes": approved["page_notes"]} if approved.get("page_notes") else {})},
             **({"pick": ps} if ps is not None else {}),
         }
 
@@ -266,6 +271,8 @@ class RoundStore:
             approved = {"at": stamp, "round": doc["round"], "signature": sig, "files": files}
             if ranked is not None:
                 approved["picks"] = self._picks_with_notes(ranked)
+                if self._page_notes():
+                    approved["page_notes"] = self._page_notes()
             doc.update({"turn": "approved", "since": stamp, "handback": None, "taken": None, "approved": approved})
             self._save(doc)
             self.notes._event("APPROVED", f"r{doc['round']}", f"cut={sig[:12]} files={len(files)}"
@@ -273,7 +280,8 @@ class RoundStore:
                               ev_kind="round.approved", rnd=doc["round"],
                               data={"signature": sig, "files": [{k: f[k] for k in ("path", "size", "sha256")}
                                                                 for f in files],
-                                    **({"picks": approved["picks"]} if ranked is not None else {})})
+                                    **({"picks": approved["picks"]} if ranked is not None else {}),
+                                    **({"page_notes": approved["page_notes"]} if approved.get("page_notes") else {})})
         return self.state()
 
     def reopen(self) -> dict:

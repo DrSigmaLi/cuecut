@@ -245,6 +245,17 @@ body.board-page { display: block; height: auto; min-height: 100%; }
 .board-notes:empty { display: none; }
 .board-composer { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
 .board-composer textarea { flex: 1; min-height: 36px; resize: vertical; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.board-composer[hidden] { display: none; }
+.note-btn { font-size: 12px; padding: 1px 8px; }
+.note-btn.on { color: var(--accent); border-color: var(--accent); }
+.board-item > header .note-btn { margin-left: auto; }
+.board-item > header .note-btn + .pick-btn { margin-left: 0; }
+/* the page note (0.4.7): one line above the items for a note on the whole board, its notes listed above the line */
+.page-notes { max-width: 1840px; margin: 8px auto 0; padding: 0 16px; }
+.page-notes.has .page-notes-list { border: 1px solid var(--open); border-radius: 8px; padding: 2px 10px; margin-bottom: 6px; background: var(--panel); }
+.page-composer { display: flex; gap: 8px; align-items: center; }
+.page-composer label { font-size: 12px; white-space: nowrap; }
+.page-composer textarea { flex: 1; min-height: 30px; resize: vertical; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
 .badge { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
 .badge.s-open { color: var(--open); border-color: var(--open); } .badge.s-doing { color: var(--doing); border-color: var(--doing); }
 .badge.s-done { color: var(--done); border-color: var(--done); } .badge.s-checked { color: var(--checked); border-color: var(--checked); }
