@@ -219,6 +219,7 @@ async function poll() {
     if (st.error && st.error !== prev.error) toast(st.error, true);
     if (st.boot !== prev.boot || st.media !== prev.media) {
       S.cfg = await api('/api/config');
+      renderBrief();
       if (S.cfg.mode === 'video' || S.cfg.mode === 'audio') { S.player?.reload(S.cfg.media); toast(t('newBuild')); }
     }
     if (st.bundle !== prev.bundle && st.bundle) { await mountPlayer(); toast(t('newBuild')); }
@@ -498,10 +499,20 @@ function renderStats() {
   section(`${t('slow')} ↓`, ranked.slice(-5).reverse());
 }
 
+// ------------------------------------------------------------------------------------------------ brief
+// review.json `brief` (0.4.8): background the reviewer reads beside the work, one labelled block per row, in order.
+function renderBrief() {
+  const rows = S.cfg?.brief || [];
+  $('brieftab').hidden = !rows.length;
+  const box = $('brief');
+  box.textContent = '';
+  for (const r of rows) box.append(el('dt', null, r.label), el('dd', null, r.text || '—'));
+}
+
 function switchTab(name) {
   S.tab = name;
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === name);
-  for (const p of ['notes', 'choices', 'cues', 'stats']) $(`pane-${p}`).hidden = p !== name;
+  for (const p of ['notes', 'choices', 'cues', 'stats', 'brief']) $(`pane-${p}`).hidden = p !== name;
 }
 
 // ------------------------------------------------------------------------------------------------ choices
@@ -1154,6 +1165,8 @@ async function main() {
   await mountPlayer();
   await Promise.all([loadCues(), loadPeaks(), loadNotes(), loadChoices(), loadRound()]);
   renderChoices();
+  renderBrief();
+  if (S.cfg.brief?.length && !S.notes.length) switchTab('brief');  // a first look starts from the background
   timelineEvents();
   // One round action at a time. The button gives up focus first: a confirm dialog answered with Space leaves the
   // key-up to the page, and a focused button takes that key-up as a second click, which asked again.

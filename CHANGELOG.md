@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.8 (2026-12-06)
+
+- **A brief beside the work.** `review.json` may carry `"brief": [{"label", "text"}]`, background the reviewer reads
+  while reviewing (what the piece is about, when it is due, what it promises). The page shows it in a **Brief** tab
+  of the side panel and opens on it while there are no notes. It takes no part in the round; a malformed `brief` is
+  a configuration error that names it (README, "A brief beside the work").
+
 ## 0.4.7 (2026-12-06)
 
 - **Page notes on a board.** A line **On the whole page** above the items takes a note on no item (`cue` empty), for

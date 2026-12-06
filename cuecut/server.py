@@ -164,7 +164,7 @@ class App:
                            "fields": it.get("fields", []),
                            "images": [self.file_url(p) if p.is_file() else None for p in it["images"]]}
                           for it in c.items],
-                "pick": c.pick, "sizes": c.sizes}
+                "pick": c.pick, "sizes": c.sizes, "brief": c.brief}
 
     def state_payload(self) -> dict:
         c = self.cfg

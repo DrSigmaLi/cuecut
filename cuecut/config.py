@@ -44,6 +44,10 @@ Pick mode: a board whose review.json also names `"pick": {"count": 3, "ranked": 
 item's first picture at those widths. Approve needs exactly `count` picks, is not held back by notes, and records the
 ranked picks with each pick's notes; a hand-back needs a note.
 
+Brief (0.4.8): `"brief": [{"label": "Topic", "text": "..."}, ...]` is background the reviewer reads beside the work
+(what it is about, when it is due, what it promises). The page shows it in a tab of its own, in order, the text as
+written (line breaks kept); it is shown, never reviewed, and takes no part in the approval.
+
 `root` is for a review folder kept inside a larger project: the page plays and serves the project's files, while the
 notes, the round and the configuration stay in the review folder. Several review folders (one per language version,
 say) can then share one project, each with its own notes. `root` must be the review folder or one of its parents.
@@ -92,6 +96,7 @@ class Config:
     items: list[dict] = field(default_factory=list)  # board mode: {id, label, sub, group, fields, images: [Path]}
     pick: dict | None = None  # pick mode: {count, ranked}
     sizes: list[int] = field(default_factory=list)  # widths each item's first picture is also shown at
+    brief: list[dict] = field(default_factory=list)  # background shown beside the work: [{label, text}]
 
     def rel(self, p: Path | None) -> str | None:
         return p.relative_to(self.root).as_posix() if p else None
@@ -169,6 +174,7 @@ def load(folder: str | Path, **over) -> Config:
                  remotion=rem)
     cfg.items = items
     cfg.pick, cfg.sizes = pick, list(sizes)
+    cfg.brief = brief_rows(doc.get("brief"))
     cfg.watched = [p for p in (media, audio, cues, rem and rem.props, rem and rem.entry, cfg_file) if p]
     cfg.watched += [p for it in items for p in it["images"]]
     cfg.hooks = entries(doc.get("hooks"), "hooks")
@@ -215,6 +221,20 @@ def board_items(root: Path, raw, pick: bool = False) -> list[dict]:
                     "group": it.get("group") or "",
                     "fields": [{"label": f.get("label", ""), "value": f.get("value", "")} for f in fields],
                     "images": [inside(root, x, f"{where}.images") for x in imgs]})
+    return out
+
+
+def brief_rows(raw) -> list[dict]:
+    """review.json's `brief`: [{"label": str, "text": str}], shown beside the work. [] when absent."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ConfigError('brief must be a list: [{"label": "Topic", "text": "..."}]')
+    out = []
+    for i, row in enumerate(raw):
+        if not (isinstance(row, dict) and isinstance(row.get("label"), str) and isinstance(row.get("text", ""), str)):
+            raise ConfigError(f"brief[{i}] must be {{\"label\": text, \"text\": text}}")
+        out.append({"label": row["label"], "text": row.get("text", "")})
     return out
 
 

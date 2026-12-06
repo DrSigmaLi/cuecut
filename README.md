@@ -131,6 +131,14 @@ line under the playhead (with replacement text, when you want different words), 
 `start` and `end`; the times are then estimated from each line's length (about 4.5 characters or 2.6 words per
 second) and take no part in the pace colours. Approving the script records its sha256, as it does for a cut.
 
+### A brief beside the work
+
+Any `review.json` may carry `"brief": [{"label": "Topic", "text": "..."}, ...]`: background the reviewer reads while
+reviewing, such as what the piece is about, when it is due, what it promises and what it must not claim. The page shows
+it in a **Brief** tab of the side panel, one labelled block per row, in order, with line breaks kept; when there are no
+notes yet the page opens on it. It is shown, not reviewed: it takes no part in the round or the approval. A program
+that writes `review.json` can rebuild it each time the folder is prepared, and the page picks the change up.
+
 ## Board mode: pictures before there is a cut
 
 A `review.json` that names `items` and no `media` reviews a set of pictures, such as the frames of a storyboard:

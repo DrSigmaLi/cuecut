@@ -2,7 +2,7 @@
 
 const STR = {
   en: {
-    notes: 'Notes', cues: 'Lines', stats: 'Pace', search: 'Search lines and notes  (/)',
+    notes: 'Notes', cues: 'Lines', stats: 'Pace', brief: 'Brief', search: 'Search lines and notes  (/)',
     all: 'All', open: 'Open', doing: 'Doing', done: 'Done', checked: 'Checked',
     newNote: 'Note at', newRange: 'Note on', placeholder: 'What should change here?  Enter saves, Shift+Enter new line, Esc cancels',
     suggest: 'Replacement text for this line (optional)', save: 'Save', cancel: 'Cancel', confirm: 'Add note',
@@ -64,7 +64,7 @@ const STR = {
     pageNoteBoard: 'A note on the whole board, not on one picture  Enter saves',
   },
   zh: {
-    notes: '标注', cues: '台词', stats: '语速', search: '搜索台词和标注（/）',
+    notes: '标注', cues: '台词', stats: '语速', brief: '基本信息', search: '搜索台词和标注（/）',
     all: '全部', open: '待处理', doing: '处理中', done: '已处理', checked: '已确认',
     newNote: '标注于', newRange: '标注区间', placeholder: '这里要改什么？Enter 保存，Shift+Enter 换行，Esc 取消',
     suggest: '这一句改成（可选）', save: '保存', cancel: '取消', confirm: '确认标注',
