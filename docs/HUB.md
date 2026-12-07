@@ -119,8 +119,11 @@ does. The colour is the state.
 - `when` (optional, per row): the same object as in Progress; when any row has one, a **Date** column follows the title.
 - `owners` (optional): `[{key, label, color, tip}]`, the agents that can be responsible for a project, each with a
   `#rrggbb` colour. When present, an **Owner** column follows the title and the legend lists them. A row's `owner` is
-  `{key, label, tip}` or `null`: the arrows still ahead of that row (`wip` and `todo`) take its owner's colour, and
-  on a row with no owner a `wip` arrow is drawn grey and still. A step's own `owner` (same shape, or `null`)
+  `{key, label, tip, active}` or `null`: the arrows still ahead of that row (`wip` and `todo`) take its owner's
+  colour, and on a row with no owner a `wip` arrow is drawn grey and still. `active` (optional) says whether the
+  owner is working right now, for a server that can tell: with `false` the row's `wip` arrow keeps the owner's
+  colour but does not move, and the owner pill is drawn faint; leave it out when it is not known, and the arrow
+  moves as before. A step's own `owner` (same shape, or `null`)
   overrides the row's for that arrow, for a step another agent does. A server that sends `owners` should not send
   `turn: "agent"` for a row with no owner, since nobody is working on it; `idle` says that.
 

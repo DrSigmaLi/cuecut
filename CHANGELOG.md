@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Hub Overview: an owner that is not working stops the arrow.** A row's `owner` may carry `active`. With
+  `active: false` its `wip` arrow keeps the owner's colour but stands still, and the owner pill is drawn faint, so a
+  moving arrow means an agent is working on that step now, not only that one is assigned. Without `active` nothing
+  changes.
+
 - **Hub: a refresh keeps the scroll position.** The timed refresh of Progress, Tasks and Overview redrew the view and
   with it the table's own scroll box, so a long table jumped back to its first row every 20 seconds (every 5 after a
   save). The table and the page now stay where the reader left them.

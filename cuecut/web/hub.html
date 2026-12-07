@@ -199,11 +199,14 @@
   .fa.by.todo { background: color-mix(in srgb, var(--own) 45%, transparent); } .fa.by.todo::after { border-left-color: color-mix(in srgb, var(--own) 45%, transparent); }
   .fa.by.wip { background: repeating-linear-gradient(90deg, var(--own) 0 8px, color-mix(in srgb, var(--own) 35%, transparent) 8px 12px); background-size: 24px 5px; }
   .fa.by.wip::after { border-left-color: var(--own); }
+  /* an owner known not to be working now (`active: false`) keeps its colour, but its arrow does not move */
+  .fa.by.wip.still { animation: none; }
   .fa.unowned.wip { animation: none; background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 8px); height: 3px; }
   .fa.unowned.wip::after { border-left-color: var(--muted); border-width: 5px 0 5px 7px; right: -6px; }
   .flowt td.fo { padding: 0 4px; white-space: nowrap; overflow: hidden; }
   .own { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; border-radius: 9px; font-size: 11px; line-height: 17px; font-weight: 600; border: 1px solid var(--own, var(--line)); color: var(--own, var(--muted)); vertical-align: middle; }
   .own.none { border-style: dashed; color: var(--muted); font-weight: 400; }
+  .own.still { opacity: .55; border-style: dashed; }
   .fleg .own { line-height: 15px; }
   .flowt td.fw { padding: 0 6px; white-space: nowrap; font-size: 12px; }
   @keyframes fmove { to { background-position: 24px 0; } }
@@ -459,7 +462,7 @@ function renderFlow(el) {
   const owStyle = (o) => owColor(o) ? ` style="--own:${owColor(o)}"` : '';
   const owLabel = (o) => tx(o.label || (owMap[o.key] || {}).label || o.key || '');
   const ownTag = (o) => !o ? `<span class="own none" title="${esc(t('noOwnerTip'))}">${esc(t('noOwner'))}</span>`
-    : `<span class="own"${owStyle(o)} title="${esc(tx(o.tip || (owMap[o.key] || {}).tip || ''))}">${esc(owLabel(o))}</span>`;
+    : `<span class="own${o.active === false ? ' still' : ''}"${owStyle(o)} title="${esc(tx(o.tip || (owMap[o.key] || {}).tip || ''))}">${esc(owLabel(o))}</span>`;
   const legend = !FEAT.legend ? statusNote(F) : `<span class="fleg">${box('todo', 'D1')}${esc(t('legBox'))}<span class="fa todo"></span>${esc(t('legArrow'))}
     ${box('wait', '')}${esc(t('legWait'))}<span class="fa wip"></span>${esc(t('legWip'))}${box('done', '')}${esc(t('legDone'))}${box('todo', '')}${esc(t('legTodo'))}${OW ? OW.map((o) => ownTag(o)).join('') + ownTag(null) : ''}${statusNote(F)}</span>`;
   const errs = (F.errors || []).map((e) => `<div class="hn t-bad">${esc(e)}</div>`).join('');
@@ -477,8 +480,8 @@ function renderFlow(el) {
     const who = OW && s.kind === 'agent' && (st === 'wip' || st === 'todo') ? '\n' + t('owner') + '：' + (o ? owLabel(o) : t('noOwner')) : '';
     const tip = esc(`${tx(s.label)}${s.sub ? ' · ' + tx(s.sub) : ''}：${stateWord[st]}${c.tip ? '\n' + tx(c.tip) : ''}${who}`);
     if (s.kind === 'agent') {
-      const own = !OW ? '' : o && owColor(o) ? ' by' : !o ? ' unowned' : '';
-      return `<td class="fs" title="${tip}"><span class="fa ${st}${own}"${own === ' by' ? owStyle(o) : ''}></span></td>`;
+      const own = !OW ? '' : o && owColor(o) ? ' by' + (o.active === false ? ' still' : '') : !o ? ' unowned' : '';
+      return `<td class="fs" title="${tip}"><span class="fa ${st}${own}"${own.startsWith(' by') ? owStyle(o) : ''}></span></td>`;
     }
     const text = esc(c.label ?? s.short ?? s.label);
     return `<td class="fs" title="${tip}">${c.open ? `<a class="fb ${st}" href="${esc(c.open)}" ${tgt()}>${text}</a>` : `<span class="fb ${st}">${text}</span>`}</td>`;
