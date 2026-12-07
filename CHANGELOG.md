@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Hub: a refresh keeps the scroll position.** The timed refresh of Progress, Tasks and Overview redrew the view and
+  with it the table's own scroll box, so a long table jumped back to its first row every 20 seconds (every 5 after a
+  save). The table and the page now stay where the reader left them.
+
 ## 0.4.9 (2026-12-08)
 
 - **A dropped pick no longer blocks approval for good.** When the agent's offer stops listing the candidate the

@@ -785,7 +785,17 @@ function render() {
   if (tab.startsWith('x:')) { const x = ((D.manifest && D.manifest.extra_tabs) || []).find((y) => 'x:' + y.key === tab); if (x && !el.querySelector('#xframe')) renderExtra(el, x); return; }
   ({flow: renderFlow, tasks: renderTasks, progress: renderProgress, pages: renderPages, resources: renderResources}[tab] || renderTasks)(el);
 }
-const soft = () => { if (!editing()) render(); };
+/* a timed redraw replaces the view's HTML, and with it the table's own scroll box (.tablewrap): keep where the
+   reader was, in that box and in the page, or every refresh throws a long table back to its first row */
+const soft = () => {
+  if (editing()) return;
+  const boxes = () => [...$('view').querySelectorAll('.tablewrap')];
+  const before = boxes().map((b) => [b.scrollTop, b.scrollLeft]), main = document.querySelector('main');
+  const page = main ? [main.scrollTop, main.scrollLeft] : null;
+  render();
+  boxes().forEach((b, i) => { if (before[i]) [b.scrollTop, b.scrollLeft] = before[i]; });
+  if (main && page) [main.scrollTop, main.scrollLeft] = page;
+};
 function setTab(k) { tab = k; remember('cuecut-hub-tab', k); $('view').innerHTML = ''; if (k === 'resources') loadResources(); render(); }
 async function loadSlow() {
   const wantFlow = ((D.manifest && D.manifest.tabs) || TABS).includes('flow');
