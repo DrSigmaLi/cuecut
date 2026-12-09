@@ -896,7 +896,7 @@ function setTab(k) {
   for (const r of active()) if (r === 'resources' || D[r] == null) S[r].stale = true;
   tick();
 }
-const idle = () => new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(() => ok(), {timeout: 2000}) : setTimeout(ok, 300)));
+const idle = () => new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(() => ok(), {timeout: 600}) : setTimeout(ok, 300)));
 /* once, after the first screen: the other tabs' answers, one at a time, so a tab opens with its content there (and a
    tab the server has no answer for is hidden) */
 async function prefetch() {
