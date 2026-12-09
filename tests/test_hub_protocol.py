@@ -282,6 +282,109 @@ class ProviderPagesTest(HubServer):
         self.assertEqual(self.post("/hub/api/stop", {"key": "cut"}), (200, {"state": "stopped"}))  # the register's
 
 
+PREPARED = '''
+import gzip, json
+
+FLOW = json.dumps({"steps": [], "rows": [{"id": "a"}], "more": {"": 3}}).encode()
+FULL = json.dumps({"steps": [], "rows": [{"id": "a"}, {"id": "b"}, {"id": "c"}]}).encode()
+
+class P:
+    asked = []
+    version = "v1"
+    def flow(self):
+        return {"steps": [], "rows": [], "computed": True}
+    def tasks(self):
+        return {"buckets": {"todo": [{"group": "mine", "label": "x"}, {"group": "other", "label": "y"}]}, "urgent": ["mine"]}
+    def raw(self, name):
+        P.asked.append(name)
+        if name == "flow":
+            return {"body": FLOW, "etag": P.version, "gzip": gzip.compress(FLOW)}
+        if name == "flow.full":
+            return {"body": FULL, "etag": "full-" + P.version}
+        if name == "tasks":
+            return {"body": b'{"buckets": {}, "prepared": true}', "etag": "t1"}
+        return None
+    def versions(self):
+        return {"flow": P.version}
+'''
+
+
+class FastAnswersTest(HubServer):
+    """Answers the page re-reads: a version (ETag) and 304, gzip, the provider's prepared answers, the Tasks count on
+    its own, the change stream, and the manifest written into the page."""
+
+    def provide(self, spec):
+        (self.home / "config.json").write_text(json.dumps({"hub": {"provider": spec}}), encoding="utf-8")
+
+    def setUp(self):
+        super().setUp()
+        (self.home / "prepared.py").write_text(PREPARED, encoding="utf-8")
+        self.spec = f"{self.home / 'prepared.py'}:P"
+
+    def ask(self, path, **headers):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+
+    def test_unchanged_answer_is_304(self):
+        status, h, body = self.ask("/hub/api/tasks")
+        self.assertEqual((status, h["Cache-Control"]), (200, "no-cache"))
+        self.assertTrue(json.loads(body)["buckets"]["todo"])
+        self.assertEqual(self.ask("/hub/api/pages", **{"If-None-Match": self.ask("/hub/api/pages")[1]["ETag"]})[0], 304)
+        status, h2, body = self.ask("/hub/api/pages", **{"If-None-Match": '"something-else"'})
+        self.assertEqual((status, bool(body)), (200, True))
+
+    def test_the_page_files(self):
+        status, h, body = self.ask("/")
+        self.assertIn(b"window.__HUB_BOOT__=", body)
+        boot = body.split(b"window.__HUB_BOOT__=", 1)[1].split(b"</script>", 1)[0]
+        self.assertEqual(json.loads(boot)["manifest"]["protocol"], 1)
+        status, h, body = self.ask("/_desk/style.css")
+        self.assertEqual(self.ask("/_desk/style.css", **{"If-None-Match": h["ETag"]})[0], 304)
+
+    def test_summary(self):
+        self.assertEqual(self.get("/hub/api/summary")["todo"], 1)  # the ready folder waits for the reviewer
+        self.provide(self.spec)
+        self.assertEqual(self.get("/hub/api/summary")["todo"], 2)  # and the provider's one urgent to-do
+
+    def test_prepared_answers(self):
+        self.provide(self.spec)
+        import gzip
+        status, h, body = self.ask("/hub/api/flow")
+        self.assertEqual((status, h["ETag"], json.loads(body)["more"]), (200, '"v1"', {"": 3}))
+        self.assertIsNone(h["Content-Encoding"])
+        status, h, body = self.ask("/hub/api/flow", **{"Accept-Encoding": "gzip"})
+        self.assertEqual((h["Content-Encoding"], len(json.loads(gzip.decompress(body))["rows"])), ("gzip", 1))
+        self.assertEqual(self.ask("/hub/api/flow", **{"If-None-Match": '"v1"'})[0], 304)
+        status, h, body = self.ask("/hub/api/flow?full=1")
+        self.assertEqual((h["ETag"], len(json.loads(body)["rows"])), ('"full-v1"', 3))
+        # no prepared progress: the provider's method answers; the register has a folder of its own, so its tasks
+        # are merged and the prepared task list is not used
+        self.assertEqual(self.get("/hub/api/progress"), {})
+        t = self.get("/hub/api/tasks")
+        self.assertNotIn("prepared", t)
+        self.assertEqual([x["group"] for x in t["buckets"]["todo"]], ["rounds", "mine", "other"])
+
+    def test_prepared_tasks_when_the_register_is_empty(self):
+        hub.remove("cut")
+        self.provide(self.spec)
+        self.assertTrue(self.get("/hub/api/tasks")["prepared"])
+
+    def test_stream(self):
+        self.assertEqual(self.ask("/hub/api/stream")[0], 404)  # no provider: the page keeps its timers
+        self.provide(self.spec)
+        with mock.patch.object(hub, "STREAM_POLL", 0.05):
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/hub/api/stream", timeout=10) as r:
+                self.assertTrue(r.headers["Content-Type"].startswith("text/event-stream"))
+                self.assertEqual(json.loads(r.readline().split(b"data: ", 1)[1]), {"flow": "v1"})
+                r.readline()
+                hubproto.provider().__class__.version = "v2"
+                self.assertEqual(json.loads(r.readline().split(b"data: ", 1)[1]), {"flow": "v2"})
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):
         return None

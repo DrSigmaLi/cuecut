@@ -10,8 +10,10 @@ on the entry's port, waits for it, and redirects there. A page server ends itsel
 again on the next visit. The hub's liveness probe sends X-CueCut-Probe so it does not keep a page alive.
 
 Routes: /  the hub page;  /hub/api/list;  /hub/open/<key>;  POST /hub/api/remove {key};  POST /hub/api/stop {key};
-and the hub protocol the page reads (docs/HUB.md, hubproto.py): /hub/api/manifest, tasks, progress, item, doc,
-pages, resources and POST /hub/api/action. Any other GET or POST goes to the provider's http() (404 when it
+and the hub protocol the page reads (docs/HUB.md, hubproto.py): /hub/api/manifest, tasks, progress, flow, summary,
+item, doc, pages, resources, stream and POST /hub/api/action. The page's files and the answers it re-reads carry an
+ETag (304 when unchanged) and go out gzipped to a client that takes it; a provider's prepared answer (`raw()`) is
+sent as its bytes; /hub/api/stream tells the page when an answer changed. Any other GET or POST goes to the provider's http() (404 when it
 declines); the provider is started when the hub starts and stopped when it ends. A provider's own pages (its
 pages(), since 0.3.1) are listed on Pages, and /hub/open/<key> and Stop hand a key the register lacks to its
 open_page() and stop_page(). With `"changes": "local"` in the
@@ -36,6 +38,8 @@ For integrations (API version 1):
 """
 from __future__ import annotations
 
+import gzip
+import hashlib
 import http.client
 import json
 import os
@@ -46,6 +50,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -57,6 +62,10 @@ from . import lan_gate
 from .server import PROBE_HEADER, WEB, mode_of
 
 _lock = threading.Lock()
+GZIP_MIN = 1400         # bytes: a smaller answer fits one packet either way
+STREAM_POLL = 1.0       # seconds between two looks at the provider's versions
+STREAM_BEAT = 15.0      # seconds of silence before a keep-alive comment
+BOOT_MARK = b'<script type="module">'  # hub.html: the manifest is written in before its script
 
 
 def register_path() -> Path:
@@ -175,10 +184,18 @@ class Hub:
 
     def listing(self) -> list[dict]:
         out = []
-        for k, v in load_register().get("pages", {}).items():
+        pages = load_register().get("pages", {})
+        # every recorded port is asked at the same time: one after another, each page that is not running cost
+        # its whole timeout, and the list is read for several tabs
+        ports = sorted({v["port"] for v in pages.values() if v.get("port")})
+        up = {}
+        if ports:
+            with ThreadPoolExecutor(max_workers=min(16, len(ports))) as pool:
+                up = dict(zip(ports, pool.map(alive, ports)))
+        for k, v in pages.items():
             folder = Path(v["folder"])
             row = {"key": k, "title": v.get("title") or folder.name, "folder": folder.name, "ready": v.get("ready"),
-                   "submitted": v.get("submitted"), "running": alive(v.get("port")), "missing": not folder.is_dir(),
+                   "submitted": v.get("submitted"), "running": up.get(v.get("port"), False), "missing": not folder.is_dir(),
                    "meta": v.get("meta") or {}}
             if folder.is_dir():
                 try:
@@ -276,6 +293,81 @@ def make_hub_server(hub: Hub, port: int) -> ThreadingHTTPServer:
             self.end_headers()
             self.wfile.write(body)
 
+        def send_kept(self, body: bytes, ctype: str, etag: str, gz: bytes | None = None):
+            """An answer the browser may keep and must ask about each time (`no-cache` with an ETag): 304 when it
+            already holds this version, else the bytes, gzipped when it takes gzip. `gz` is the body compressed
+            ahead of time; without it a large body is compressed here for another device only, since compressing
+            costs more than this machine's loopback saves."""
+            etag = f'"{etag}"'
+            if (self.headers.get("If-None-Match") or "").strip() == etag:
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            takes = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+            if takes and gz is None and len(body) > GZIP_MIN and not lan_gate.is_local(self):
+                gz = gzip.compress(body, compresslevel=1)
+            out = gz if takes and gz is not None else body
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(out)))
+            if out is not body:
+                self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(out)
+
+        def send_data(self, obj):
+            """A protocol answer built for this request, with a version taken from its bytes: a page that asks again
+            and gets the same answer receives 304 and redraws nothing."""
+            body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            self.send_kept(body, "application/json; charset=utf-8", hashlib.sha1(body).hexdigest()[:20])
+
+        def send_page(self, f: Path):
+            """A file of the page. hub.html carries the manifest (window.__HUB_BOOT__), so the page draws its tabs
+            without a request of its own."""
+            body = f.read_bytes()
+            if f.name == "hub.html":
+                boot = json.dumps({"manifest": hubproto.manifest()}).replace("</", "<\\/")
+                body = body.replace(BOOT_MARK, b"<script>window.__HUB_BOOT__=" + boot.encode("ascii") + b"</script>\n"
+                                    + BOOT_MARK, 1)
+            ctype = ("text/html; charset=utf-8" if f.suffix == ".html" else
+                     "text/javascript; charset=utf-8" if f.suffix == ".js" else "text/css; charset=utf-8")
+            self.send_kept(body, ctype, hashlib.sha1(body).hexdigest()[:20])
+
+        def stream(self):
+            """GET /hub/api/stream: server-sent events. One `data:` line of {answer name: version} at the start and
+            whenever a version changes (hubproto.versions, asked once a second), so the page reads an answer when
+            it changed instead of on a timer. 404 when the provider reports no versions."""
+            v = hubproto.versions()
+            if v is None:
+                return self.send_json({"error": "this hub has no change stream"}, 404)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            last, beat = None, time.monotonic()
+            try:
+                while True:
+                    if v != last:
+                        self.wfile.write(b"data: " + json.dumps(v).encode("utf-8") + b"\n\n")
+                        self.wfile.flush()
+                        last, beat = v, time.monotonic()
+                    elif time.monotonic() - beat > STREAM_BEAT:  # also how a closed page is noticed
+                        self.wfile.write(b": keep\n\n")
+                        self.wfile.flush()
+                        beat = time.monotonic()
+                    time.sleep(STREAM_POLL)
+                    v = hubproto.versions() or {}
+            except OSError:
+                pass  # the page closed
+
         def do_GET(self):
             if not lan_gate.admit(self, hub.token):
                 return
@@ -285,30 +377,32 @@ def make_hub_server(hub: Hub, port: int) -> ThreadingHTTPServer:
                 f = f.resolve()
                 if not f.is_relative_to(WEB) or not f.is_file():
                     return self.send_json({"error": "not found"}, 404)
-                body = f.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8" if f.suffix == ".html" else
-                                 "text/javascript" if f.suffix == ".js" else "text/css")
-                self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
-                return self.wfile.write(body)
+                return self.send_page(f)
             if path == "/hub/api/list":
                 return self.send_json({"pages": hub.listing()})
             # the hub protocol (docs/HUB.md): what the page's tabs and detail panel read
             if path == "/hub/api/manifest":
-                return self.send_json(hubproto.manifest())
-            if path == "/hub/api/tasks":
-                return self.send_json(hubproto.tasks(hub.listing()))
-            if path == "/hub/api/pages":
-                return self.send_json(hubproto.pages(hub.listing()))
+                return self.send_data(hubproto.manifest())
+            qs = parse_qs(urlparse(self.path).query)
+            if path in ("/hub/api/tasks", "/hub/api/pages", "/hub/api/progress", "/hub/api/flow", "/hub/api/summary"):
+                name = path.rsplit("/", 1)[1]
+                # a provider's prepared answer goes out as it is, unless the register's own folders belong in it
+                if name in ("progress", "flow") or not load_register().get("pages"):
+                    full = name in ("tasks", "flow") and (qs.get("full") or [""])[0] not in ("", "0")
+                    hit = hubproto.raw(name + (".full" if full else ""))
+                    if hit:
+                        return self.send_kept(hit["body"], "application/json; charset=utf-8", hit["etag"], hit["gzip"])
+                if name == "tasks":
+                    return self.send_data(hubproto.tasks(hub.listing()))
+                if name == "pages":
+                    return self.send_data(hubproto.pages(hub.listing()))
+                if name == "summary":
+                    return self.send_data(hubproto.summary(hub.listing()))
+                return self.send_data(hubproto.progress() if name == "progress" else hubproto.flow())
+            if path == "/hub/api/stream":
+                return self.stream()
             if path == "/hub/api/resources":
                 return self.send_json(hubproto.resources())
-            if path == "/hub/api/progress":
-                return self.send_json(hubproto.progress())
-            if path == "/hub/api/flow":
-                return self.send_json(hubproto.flow())
-            qs = parse_qs(urlparse(self.path).query)
             if path == "/hub/api/item":
                 return self.send_json(hubproto.item((qs.get("id") or [""])[0]))
             if path == "/hub/api/doc":

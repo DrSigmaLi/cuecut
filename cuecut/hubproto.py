@@ -9,10 +9,15 @@ Since 0.3.0 a provider may also run its own background work (`start()` when the 
 answer any request the hub does not answer itself (`http(request)`), and add labels and defaults to the manifest
 (`manifest()`). In the home config, `"changes": "local"` refuses every POST from another device, and
 `"local_resources": false` leaves the built-in card of this machine out of Resources.
+
+A provider may also hand over answers it has prepared ahead of time (`raw(name)`: the bytes, a version and
+optionally the gzip, sent as they are), say when they change (`versions()`, behind GET /hub/api/stream) and give
+the Tasks tab's count on its own (`summary()`).
 """
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import importlib
 import importlib.util
 import json
@@ -332,6 +337,44 @@ def _response(v: dict) -> dict:
 def progress() -> dict:
     v = call("progress", default=None)
     return v if isinstance(v, dict) else {}
+
+
+# ---------------------------------------------------------------- prepared answers, the count, the change stream
+RAW = ("tasks", "tasks.full", "flow", "flow.full", "progress", "pages", "summary")
+
+
+def raw(name: str) -> dict | None:
+    """The provider's prepared answer for one of RAW (docs/HUB.md "Prepared answers"), as {"body": bytes,
+    "etag": str, "gzip": bytes or None}; None when it has no raw() or none for this name. The hub sends the bytes
+    as they are, so a provider that prepares its answers ahead of time pays nothing per request."""
+    v = call("raw", name, default=None)
+    if not isinstance(v, dict) or not isinstance(v.get("body"), (bytes, bytearray)):
+        return None
+    body = bytes(v["body"])
+    gz = v.get("gzip")
+    return {"body": body, "etag": str(v.get("etag") or "") or hashlib.sha1(body).hexdigest()[:20],
+            "gzip": bytes(gz) if isinstance(gz, (bytes, bytearray)) and gz else None}
+
+
+def versions() -> dict | None:
+    """The provider's versions(): {answer name: version text}, what GET /hub/api/stream reports when it changes.
+    None when the provider has none; the hub then has no stream and the page asks on a timer."""
+    v = call("versions", default=None)
+    return {str(k): str(x) for k, x in v.items()} if isinstance(v, dict) else None
+
+
+def summary(rows: list[dict]) -> dict:
+    """What the page needs before it has read the task list: `todo`, the count on the Tasks tab (the to-dos of an
+    urgent group), and the state of the count. The register's folders waiting for the reviewer, plus the provider's
+    summary() when it has one; else counted from the whole task list."""
+    own = sum(1 for r in rows if r.get("round") and r.get("needs_you") and not r.get("done"))
+    extra = call("summary", default=None)
+    if isinstance(extra, dict):
+        return {**extra, "todo": own + int(extra.get("todo") or 0)}
+    t = tasks(rows)
+    urgent = set(t.get("urgent") or [])
+    return {"todo": sum(1 for x in t["buckets"]["todo"] if x.get("group") in urgent),
+            "generated": t.get("generated"), "computing": bool(t.get("computing")), "error": t.get("error") or ""}
 
 
 def flow() -> dict:

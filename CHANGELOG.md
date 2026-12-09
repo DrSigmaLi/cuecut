@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Hub: the page opens at once and asks for little.** The first screen needs the page and one answer: the manifest
+  is written into `hub.html`, the open tab's answer is read first and drawn when it arrives, and the other tabs
+  follow while the browser is idle. Every answer the page re-reads has a version (`ETag`): an unchanged one is a
+  304 and nothing is redrawn. An answer is never asked for twice at once, and a slow server is asked less often
+  (the fixed timers used to stack requests on a server that was already behind). `GET /hub/api/stream`
+  (server-sent events) tells the page which answer changed, so it reads on change instead of on a timer; without a
+  stream it keeps its timers. The last answers are kept in the browser and shown at once on the next visit. Answers
+  go out gzipped to a client that takes it. Pages draws its first 40 groups and the rest on request. New in the
+  protocol, all optional (docs/HUB.md, "How the page reads"): `/hub/api/summary`, `/hub/api/stream`, `more` and
+  `?full=1` on tasks and flow. New for a provider: `raw(name)` hands over an answer prepared ahead of time as
+  bytes, `versions()` feeds the stream, `summary()` gives the Tasks count. The register's page servers are
+  probed at the same time instead of one after another.
+
 - **Hub Overview: an owner that is not working stops the arrow.** A row's `owner` may carry `active`. With
   `active: false` its `wip` arrow keeps the owner's colour but stands still, and the owner pill is drawn faint, so a
   moving arrow means an agent is working on that step now, not only that one is assigned. Without `active` nothing

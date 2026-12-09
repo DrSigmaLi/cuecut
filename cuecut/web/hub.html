@@ -30,6 +30,12 @@
   .t-wait { color: var(--open); } .t-bad { color: var(--danger); } .t-done { color: var(--checked); }
   .t-wip { color: var(--doing); } .t-scheduled { color: var(--accent); } .t-muted { color: var(--muted); }
   .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+  .skel { padding: 18px 0; } .skel i { display: block; height: 34px; margin: 0 0 10px; border-radius: 6px;
+    background: linear-gradient(90deg, #ffffff08 25%, #ffffff14 50%, #ffffff08 75%); background-size: 200% 100%;
+    animation: skel 1.2s linear infinite; }
+  @keyframes skel { to { background-position: -200% 0; } }
+  @media (prefers-reduced-motion: reduce) { .skel i { animation: none; } }
+  .morerow { text-align: center; padding: 14px 0 28px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; overflow: hidden; }
   .card > h3, .card > summary { font-size: 13px; font-weight: 600; margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline; background: var(--panel2); }
   details.card > summary { cursor: pointer; list-style: none; }
@@ -267,7 +273,7 @@ const L = {
        rounds: 'Review rounds', published: 'published', settings: 'Settings', language: 'Language', langAuto: 'Server default ({x})',
        tabsShown: 'Tabs', features: 'Features', reset: 'Reset to defaults', keepOne: 'At least one tab stays.',
        prefsNote: 'Kept in this browser only.',
-       f_refresh: ['Refresh automatically', 'every 5–20 s'], f_newtab: ['Open links in a new tab', ''],
+       f_refresh: ['Refresh automatically', 'when something changes, or every 5–20 s'], f_newtab: ['Open links in a new tab', ''],
        f_details: ['Click a project to open its details', ''], f_edit: ['Allow changes', 'save, mark, queue and page controls; off = read only'],
        f_badge: ['Count on the Tasks tab', ''], f_figures: ['Figures in Progress', 'views and other numbers; off = status only'],
        f_legend: ['Colour legend', ''], dataTable: 'Data',
@@ -278,7 +284,8 @@ const L = {
        acted_approved: 'Approved', acted_handed_back: 'Handed back', acted_answered: 'Answered', acted_opened: 'Opened',
        acted_marked: '{n} marked, not handed back', acted_marked0: 'Marked, not handed back',
        actedTip: 'Handled after this list was counted; it leaves the list at the next count.',
-       openedTip: 'Opened in this browser; nothing handed back yet.'},
+       openedTip: 'Opened in this browser; nothing handed back yet.', showMore: 'Show more ({n} left)',
+       kept: 'last answer, updating'},
   zh: {tasks: '任务', progress: '进度', pages: '审阅页', resources: '硬件资源', search: '筛选', todo: '待办',
        doing: '进行中', done: '已完成', all: '全部', lists: '列表', open: '打开', stop: '停止', save: '保存', clear: '清除',
        mark: '标记', back: '← 返回', close: '关闭（Esc）', loading: '读取中…', none: '这里没有内容。', nomatch: '没有匹配的内容。',
@@ -290,7 +297,7 @@ const L = {
        wd: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'], read: '读取失败：{e}', oldServer: '这个服务器不提供这一页。',
        rounds: '审阅轮次', published: '已发布', settings: '设置', language: '语言', langAuto: '跟随服务器（{x}）',
        tabsShown: '显示的页', features: '功能', reset: '恢复默认', keepOne: '至少保留一页。', prefsNote: '只保存在这个浏览器里。',
-       f_refresh: ['自动刷新', '每 5–20 秒重新读取'], f_newtab: ['链接在新标签页打开', ''],
+       f_refresh: ['自动刷新', '有变化时读取；服务器不推送时每 5–20 秒'], f_newtab: ['链接在新标签页打开', ''],
        f_details: ['点项目打开详情栏', ''], f_edit: ['允许修改', '保存、标记、队列和页面控制；关掉就是只读'],
        f_badge: ['任务标签上显示待办数', ''], f_figures: ['进度表显示数字', '播放量等；关掉只显示状态'],
        f_legend: ['显示颜色图例', ''], dataTable: '数据明细',
@@ -300,7 +307,8 @@ const L = {
        workingHere: '{n} 个在这里等代理', owner: '负责', noOwner: '无人', noOwnerTip: '没有代理负责这个项目',
        acted_approved: '已通过', acted_handed_back: '已交回', acted_answered: '已回答', acted_opened: '已打开',
        acted_marked: '已标注 {n} 处，未交回', acted_marked0: '已标注，未交回',
-       actedTip: '这次统计之后已经处理过；下次统计后会移出列表。', openedTip: '在这个浏览器里打开过；还没有交回。'},
+       actedTip: '这次统计之后已经处理过；下次统计后会移出列表。', openedTip: '在这个浏览器里打开过；还没有交回。',
+       showMore: '再显示一些（还有 {n} 组）', kept: '上次的结果，正在更新'},
 };
 /* a server may rename any interface word through manifest.labels ({key: text or {en, zh}}) */
 const t = (k, v = {}) => {
@@ -314,7 +322,9 @@ const tx = (s) => s && typeof s === 'object' && !Array.isArray(s) && ('en' in s 
 const esc = (s) => String(tx(s) ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 const recall = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
-const D = {manifest: null, flow: null, tasks: null, progress: null, pages: null, resources: null, item: null, itemId: null, saved: 0};
+const D = {manifest: null, flow: null, tasks: null, progress: null, pages: null, resources: null, summary: null, item: null, itemId: null, saved: 0};
+/* while an answer has not arrived: grey bars where the rows will be */
+const skel = () => `<div class="skel">${'<i></i>'.repeat(7)}</div>`;
 /* settings (kept per browser): which tabs show, which features are on. A server's manifest.defaults
    ({hidden_tabs: [..], features: {key: bool}}) applies until the viewer changes one. */
 const FEATS = ['refresh', 'newtab', 'details', 'edit', 'badge', 'figures', 'legend'];
@@ -358,16 +368,18 @@ function statusNote(x) {
   if (!x) return '';
   const at = x.generated ? new Date(x.generated * 1000) : null;
   const s = at ? t('counted', {t: `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`}) : t('first');
-  return `<span class="hn${x.error ? ' t-bad' : ''}">${s}${x.computing && at ? ' · ' + t('updating') : ''}${x.error ? ' · ' + esc(t('failed', {e: x.error})) : ''}${x.note ? ' · ' + esc(x.note) : ''}</span>`;
+  return `<span class="hn${x.error ? ' t-bad' : ''}">${s}${x.computing && at ? ' · ' + t('updating') : ''}${x.error ? ' · ' + esc(t('failed', {e: x.error})) : ''}${x._kept ? ' · ' + t('kept') : ''}${x.note ? ' · ' + esc(x.note) : ''}</span>`;
 }
 
 /* ------------------------------------------------------------------ tasks */
 function renderTasks(el) {
   const T = D.tasks;
-  if (!T || !T.buckets) { el.innerHTML = `<div class="empty">${t(T ? 'oldServer' : 'loading')}</div>`; return; }
-  const B = T.buckets, counts = {todo: (B.todo || []).length, doing: (B.doing || []).length, done: (B.done || []).length};
+  if (!T || !T.buckets) { el.innerHTML = T ? `<div class="empty">${t('oldServer')}</div>` : skel(); return; }
+  /* a lean answer leaves a bucket out and gives its length in `more`; opening that bucket asks for the whole answer */
+  const B = T.buckets, M = T.more || {}, counts = {todo: M.todo ?? (B.todo || []).length, doing: M.doing ?? (B.doing || []).length, done: M.done ?? (B.done || []).length};
   if (!['todo', 'doing', 'done'].includes(sub.tasks)) sub.tasks = 'todo';
   const head = `<div class="toolbar">${chips('tasks', [['todo', t('todo')], ['doing', t('doing')], ['done', t('done')]], counts)}<span class="sp"></span>${statusNote(T)}</div>`;
+  if (sub.tasks in M) { needFull('tasks'); el.innerHTML = head + skel(); return; }
   const items = (B[sub.tasks] || []).filter((x) => hit(x.label, x.sub, x.text, x.ref));
   if (!items.length) { el.innerHTML = head + `<div class="empty">${q() ? t('nomatch') : T.generated || counts.todo + counts.doing + counts.done ? t('none') : t('first')}</div>`; return; }
   const groups = new Map();
@@ -448,13 +460,16 @@ function flowTurn(r, steps) {
 }
 function renderFlow(el) {
   const F = D.flow;
-  if (!F || !F.rows || !F.steps) { el.innerHTML = `<div class="empty">${t(F ? 'oldServer' : 'loading')}</div>`; return; }
+  if (!F || !F.rows || !F.steps) { el.innerHTML = F ? `<div class="empty">${t('oldServer')}</div>` : skel(); return; }
   const steps = F.steps, rows = F.rows.map((r) => ({...r, _turn: flowTurn(r, steps)})), SF = F.filters || [];
   const turnKeys = ['human', 'agent', 'idle'];
   const subs = [...turnKeys.map((k) => [k, t('c_' + k)]), ...SF.map((f) => [f.key, f.label]), ['', t('all')]];
   if (!subs.some(([k]) => k === sub.flow)) sub.flow = SF.length ? SF[0].key : '';  /* none chosen yet: the server's first filter */
   const inSub = (r, k) => !k ? true : turnKeys.includes(k) ? r._turn === k : (r.filters || []).includes(k);
-  const counts = Object.fromEntries(subs.map(([k]) => [k, rows.filter((r) => inSub(r, k)).length]));
+  /* a lean answer leaves rows out (finished projects): `more` gives the whole answer's count for each list that is
+     short, and opening one of those lists asks for the whole answer */
+  const M = F.more || {};
+  const counts = Object.fromEntries(subs.map(([k]) => [k, M[k] ?? rows.filter((r) => inSub(r, k)).length]));
   const box = (cls, text) => `<span class="fb ${cls}">${esc(text)}</span>`;
   /* who is responsible: `owners` lists the agents and their colours, a row's `owner` names one (null: nobody) */
   const OW = Array.isArray(F.owners) ? F.owners : null, owMap = Object.fromEntries((OW || []).map((o) => [o.key, o]));
@@ -467,6 +482,7 @@ function renderFlow(el) {
     ${box('wait', '')}${esc(t('legWait'))}<span class="fa wip"></span>${esc(t('legWip'))}${box('done', '')}${esc(t('legDone'))}${box('todo', '')}${esc(t('legTodo'))}${OW ? OW.map((o) => ownTag(o)).join('') + ownTag(null) : ''}${statusNote(F)}</span>`;
   const errs = (F.errors || []).map((e) => `<div class="hn t-bad">${esc(e)}</div>`).join('');
   const head = `<div class="toolbar">${chips('flow', subs, counts)}<span class="sp"></span>${legend}</div>${errs}`;
+  if (sub.flow in M) { needFull('flow'); el.innerHTML = head + skel(); return; }
   const mine = rows.filter((r) => inSub(r, sub.flow)).filter((r) => hit(r.number?.text, r.title, r.sub, r.id));
   mine.sort((a, b) => String(a.sort ?? '').localeCompare(String(b.sort ?? '')));
   if (!mine.length) { el.innerHTML = head + `<div class="empty">${rows.length ? t('nomatch') : t('first')}</div>`; return; }
@@ -505,7 +521,7 @@ function renderFlow(el) {
 /* ------------------------------------------------------------------ progress */
 function renderProgress(el) {
   const P = D.progress;
-  if (!P || !P.rows) { el.innerHTML = `<div class="empty">${t(P ? 'oldServer' : 'loading')}</div>`; return; }
+  if (!P || !P.rows) { el.innerHTML = P ? `<div class="empty">${t('oldServer')}</div>` : skel(); return; }
   const F = P.filters || [], rows = P.rows;
   const subs = [...F.map((f) => [f.key, f.label]), ['', t('all')], ...((P.lists || []).length ? [['lists', t('lists')]] : [])];
   if (!subs.some(([k]) => k === sub.progress)) sub.progress = F.length ? F[0].key : '';
@@ -553,7 +569,7 @@ function renderLists(el, head) {
 /* ------------------------------------------------------------------ pages */
 function renderPages(el) {
   const P = D.pages;
-  if (!P || !P.pages) { el.innerHTML = `<div class="empty">${t(P ? 'oldServer' : 'loading')}</div>`; return; }
+  if (!P || !P.pages) { el.innerHTML = P ? `<div class="empty">${t('oldServer')}</div>` : skel(); return; }
   const pages = P.pages, F = P.filters || [];
   const counts = {all: pages.length};
   for (const f of F) counts[f.key] = pages.filter((p) => p.filter === f.key).length;
@@ -564,14 +580,16 @@ function renderPages(el) {
   if (!mine.length) { el.innerHTML = head + `<div class="empty">${pages.length ? t('nomatch') : t('none')}</div>`; return; }
   const groups = new Map();
   for (const p of mine) { const g = p.group || p.key; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
-  el.innerHTML = head + [...groups].map(([g, ps]) => `<section class="card"><h3>${esc(ps[0].group_title || g)}<small>${esc(ps[0].group_sub || '')}</small><span class="right">${ps[0].group_when ? whenHtml(ps[0].group_when) : ''}</span></h3>${ps.map((p) => {
+  const all = [...groups], cap = q() ? Math.max(pagesCap, 200) : pagesCap;
+  el.innerHTML = head + all.slice(0, cap).map(([g, ps]) => `<section class="card"><h3>${esc(ps[0].group_title || g)}<small>${esc(ps[0].group_sub || '')}</small><span class="right">${ps[0].group_when ? whenHtml(ps[0].group_when) : ''}</span></h3>${ps.map((p) => {
     const s = p.state || 'unknown';
     return `<div class="prow"><div class="mode">${esc(p.title)} ${(p.chips || []).map(pill).join(' ')}</div>
       <div class="label" title="${esc(p.label || '')}">${esc(p.label || '—')}</div><div class="at">${esc(String(p.when || '').replace('T', ' ').slice(5, 16))}</div>
       <div><span class="st ${esc(s)}"><i></i>${t(s)}</span>${(p.lines || []).map(lineHtml).join('')}</div>
       <div class="act">${openBtn(p.open)}${FEAT.edit && p.stoppable !== false ? `<button ${s === 'running' || s === 'starting' ? '' : 'disabled'} data-stop="${esc(p.key)}">${t('stop')}</button>` : ''}</div></div>`;
-  }).join('')}</section>`).join('');
+  }).join('')}</section>`).join('') + (all.length > cap ? `<div class="morerow"><button data-morepages>${t('showMore', {n: all.length - cap})}</button></div>` : '');
 }
+let pagesCap = 40;  /* groups drawn on Pages; the button under them adds more */
 
 /* ------------------------------------------------------------------ resources */
 function meter(m) {
@@ -586,7 +604,7 @@ function resItem(x) {
 }
 function renderResources(el) {
   const R = D.resources;
-  if (!R || !R.cards) { el.innerHTML = `<div class="empty">${t(R ? 'oldServer' : 'loading')}</div>`; return; }
+  if (!R || !R.cards) { el.innerHTML = R ? `<div class="empty">${t('oldServer')}</div>` : skel(); return; }
   el.innerHTML = `<div class="toolbar"><span class="hn">${t('refresh')}${R.note ? ' · ' + esc(R.note) : ''}</span></div><div class="grid">${R.cards.map((c) => `<section class="card"><h3>${esc(c.title)}<small>${esc(c.sub || '')}</small>${c.age ? `<span class="right hn${c.stale ? ' t-wait' : ''}">${esc(c.age)}</span>` : ''}</h3>
     ${c.note ? `<div class="kv hn t-${esc(c.note_tone || 'muted')}">${esc(c.note)}</div>` : ''}
     ${(c.meters || []).length || (c.inputs || []).length ? `<div class="kv">${(c.meters || []).map(meter).join('')}${(c.inputs || []).map((i) => `<div class="line"><span>${esc(i.label || '')}</span>${FEAT.edit ? `<input class="f ${esc(i.kind || '')}" value="${esc(i.value ?? '')}" data-input='${actAttr(i)}'>` : `<b>${esc(i.value ?? '')}</b>`}${i.after ? `<span class="hn">${esc(i.after)}</span>` : ''}</div>`).join('')}</div>` : ''}
@@ -639,7 +657,7 @@ function drawItem() {
     return '';
   };
   d.innerHTML = `<div class="dhead"><div style="flex:1;min-width:0"><h2>${esc(I.title)}</h2><div class="sub">${esc(I.sub || '')}</div></div><button data-close title="${t('close')}">✕</button></div>
-    <div class="dbody">${D.saved && D.progress && (D.progress.generated || 0) * 1000 < D.saved ? `<div class="hn t-wait" style="margin-top:8px">${t('saved')}</div>` : ''}${I.notice ? `<div class="hn t-wait" style="margin-top:8px">${esc(I.notice)}</div>` : ''}${(I.sections || []).map(sec).join('')}</div>`;
+    <div class="dbody">${D.saved && counted() * 1000 < D.saved ? `<div class="hn t-wait" style="margin-top:8px">${t('saved')}</div>` : ''}${I.notice ? `<div class="hn t-wait" style="margin-top:8px">${esc(I.notice)}</div>` : ''}${(I.sections || []).map(sec).join('')}</div>`;
 }
 /* a "chart" section: series [{label, points: [[time, value]], scale: "own"?}], marks [{at, label}], unit, note,
    table (true: a table of every point under the chart). Times are ISO strings or YYYY-MM-DD. Series share one axis
@@ -696,10 +714,10 @@ async function doAction(body, msgEl, btn) {
     D.saved = Date.now(); ok = true;
     const rk = btn && btn.closest('.task') && btn.closest('.task').dataset.rk;  /* a task's button: mark it answered now */
     if (rk) { mark(rk, 'answered'); render(); }
-    loadSlow();
+    reread(['flow', 'tasks', 'progress', 'summary']);
   } catch (e) { if (msgEl) { msgEl.className = 'msg err'; msgEl.textContent = e.message; } else alert(e.message); }
   finally { if (btn) btn.disabled = false; }
-  if (tab === 'resources') loadResources();
+  if (tab === 'resources') reread(['resources']);
   return ok;
 }
 async function openDoc(name) {
@@ -728,12 +746,13 @@ function md(src) {
 
 /* ------------------------------------------------------------------ events */
 document.addEventListener('click', (ev) => {
-  const e = ev.target.closest('[data-sub],[data-item],[data-act],[data-stop],[data-close],[data-rclose],[data-doc],[data-toggle],[data-stagesave],[data-field]');
+  const e = ev.target.closest('[data-sub],[data-item],[data-act],[data-stop],[data-close],[data-rclose],[data-doc],[data-toggle],[data-stagesave],[data-field],[data-morepages]');
   if (!e) return;
+  if (e.hasAttribute('data-morepages')) { pagesCap += 80; return render(); }
   if (e.dataset.sub) { const [view, k] = e.dataset.sub.split(/:(.*)/s); sub[view] = k; remember('cuecut-hub-sub-' + view, k); return render(); }
   if (e.dataset.item) return FEAT.details ? openItem(e.dataset.item) : undefined;
   if (e.dataset.act) return doAction(JSON.parse(e.dataset.act), null, e);
-  if (e.dataset.stop) return post('/hub/api/stop', {key: e.dataset.stop}).catch((x) => alert(x.message)).then(loadPages);
+  if (e.dataset.stop) return post('/hub/api/stop', {key: e.dataset.stop}).catch((x) => alert(x.message)).then(() => reread(['pages']));
   if (e.hasAttribute('data-close')) return closeItem();
   if (e.hasAttribute('data-rclose')) { $('reader').hidden = true; return; }
   if (e.dataset.doc) return openDoc(e.dataset.doc);
@@ -772,7 +791,8 @@ function shown(k) { const x = D[k]; return x !== null && x !== undefined && !(k 
 function drawTabs() {
   const extra = (D.manifest && D.manifest.extra_tabs) || [];
   const wanted = (D.manifest && D.manifest.tabs) || TABS;
-  const T = D.tasks && D.tasks.buckets ? (D.tasks.buckets.todo || []).filter((x) => (D.tasks.urgent || []).includes(x.group)).length : 0;
+  const T = D.tasks && D.tasks.buckets && !(D.summary && S.summary.at > S.tasks.at) ? (D.tasks.buckets.todo || []).filter((x) => (D.tasks.urgent || []).includes(x.group)).length
+    : D.summary ? D.summary.todo || 0 : 0;
   $('tabs').innerHTML = TABS.filter((k) => wanted.includes(k) && !HIDDEN.includes(k)).map((k) => `<button data-tab="${k}" ${shown(k) || D[k] === null ? '' : 'hidden'} class="${tab === k ? 'on' : ''}">${t(k)}${k === 'tasks' && T && FEAT.badge ? ` <span class="count">${T}</span>` : ''}</button>`).join('')
     + extra.filter((x) => !HIDDEN.includes('x:' + x.key)).map((x) => `<button data-tab="x:${esc(x.key)}" class="${tab === 'x:' + x.key ? 'on' : ''}">${esc(x.label)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => setTab(b.dataset.tab));
@@ -799,19 +819,119 @@ const soft = () => {
   boxes().forEach((b, i) => { if (before[i]) [b.scrollTop, b.scrollLeft] = before[i]; });
   if (main && page) [main.scrollTop, main.scrollLeft] = page;
 };
-function setTab(k) { tab = k; remember('cuecut-hub-tab', k); $('view').innerHTML = ''; if (k === 'resources') loadResources(); render(); }
-async function loadSlow() {
-  const wantFlow = ((D.manifest && D.manifest.tabs) || TABS).includes('flow');
-  const [T, P, W] = await Promise.all([get('/hub/api/tasks'), get('/hub/api/progress'), wantFlow ? get('/hub/api/flow') : null]);
-  D.tasks = T || {}; D.progress = P || {}; D.flow = W || {};
-  $('live').className = 'dot' + (D.progress.error || D.tasks.error ? ' err' : D.progress.computing ? ' busy' : '');
-  if (D.itemId && D.saved && (D.progress.generated || 0) * 1000 > D.saved) { D.saved = 0; openItem(D.itemId); }
-  if (tab === 'tasks' || tab === 'progress' || tab === 'flow') soft(); else drawTabs();
+/* Reading the server. Each answer the page shows is read on its own, drawn when it arrives, and never asked for
+   twice at once. The open tab's answer comes first; the others follow once while the browser is idle, and after
+   that when their tab is opened. Every answer has a version (its ETag): asking again for an unchanged answer costs a
+   304 and redraws nothing. Where the server has a change stream (/hub/api/stream) an answer is read when it changed;
+   without one, on a timer that waits for the last answer and slows down while the server is slow or failing. The
+   last answers are kept in the browser (Cache API: on localhost or https), so a reopened page shows them at once,
+   marked as being updated. */
+const EVERY = {flow: 20000, tasks: 20000, progress: 20000, pages: 5000, resources: 5000, summary: 20000};  /* ms between two reads without a stream */
+const TAB_RES = {flow: ['flow'], tasks: ['tasks'], progress: ['progress'], pages: ['pages'], resources: ['resources']};
+const S = Object.fromEntries(Object.keys(EVERY).map((k) => [k, {etag: null, at: 0, busy: null, ctl: null, fails: 0, took: 0, stale: false, full: false}]));
+const KEEP = 'cuecut-hub-1', KEPT = ['flow', 'tasks', 'progress', 'pages', 'summary'];
+let streamOn = false, VERS = {};
+const active = () => TAB_RES[tab] || [];
+const wants = (k) => k !== 'flow' || ((D.manifest && D.manifest.tabs) || TABS).includes('flow');
+const counted = () => Math.max(0, ...['flow', 'tasks', 'progress', 'summary'].map((k) => (D[k] && D[k].generated) || 0));
+async function keep(k, text, etag) {
+  if (!KEPT.includes(k) || !('caches' in window)) return;
+  try { await (await caches.open(KEEP)).put('/_kept/' + k, new Response(text, {headers: {'Content-Type': 'application/json', 'X-Version': etag || ''}})); } catch { /* storage blocked or full */ }
 }
-async function loadPages() { D.pages = (await get('/hub/api/pages')) || {}; if (tab === 'pages') soft(); else drawTabs(); }
-async function loadResources() { D.resources = (await get('/hub/api/resources')) || {}; if (tab === 'resources') soft(); }
+async function kept(k) {
+  if (!KEPT.includes(k) || !('caches' in window)) return;
+  try {
+    const r = await (await caches.open(KEEP)).match('/_kept/' + k);
+    if (!r || D[k] != null) return;
+    const j = await r.json();
+    if (D[k] == null && j && typeof j === 'object') { D[k] = {...j, _kept: true}; S[k].etag = r.headers.get('X-Version') || null; }
+  } catch { /* nothing kept */ }
+}
+function load(k) {
+  const s = S[k];
+  if (s.busy) return s.busy;
+  s.busy = (async () => {
+    const t0 = performance.now(); s.ctl = new AbortController();
+    let changed = false;
+    try {
+      const r = await fetch(`/hub/api/${k}${s.full ? '?full=1' : ''}`, {cache: 'no-store', signal: s.ctl.signal, headers: s.etag && D[k] != null ? {'If-None-Match': s.etag} : {}});
+      if (r.status === 304) { s.fails = 0; if (D[k] && D[k]._kept) { delete D[k]._kept; changed = true; } }
+      else if (r.ok) { const text = await r.text(); D[k] = JSON.parse(text); s.etag = r.headers.get('ETag'); s.fails = 0; changed = true; keep(k, text, s.etag); }
+      else { s.fails++; if (D[k] == null || D[k]._kept) { D[k] = {}; changed = true; } }  /* a server without this answer: its tab hides */
+    } catch (e) { if (e.name !== 'AbortError') { s.fails++; if (D[k] == null) { D[k] = {}; changed = true; } } }
+    s.at = Date.now(); s.took = performance.now() - t0; s.busy = null; s.ctl = null;
+    if (changed) arrived(k);
+    return changed;
+  })();
+  return s.busy;
+}
+function arrived(k) {
+  const xs = ['flow', 'tasks', 'progress', 'summary'].map((n) => D[n]).filter(Boolean);
+  $('live').className = 'dot' + (xs.some((x) => x.error) ? ' err' : xs.some((x) => x.computing || x._kept) ? ' busy' : '');
+  if (D.saved && ((D[k] && D[k].generated) || 0) * 1000 > D.saved) { D.saved = 0; if (D.itemId) openItem(D.itemId); }
+  if (active().includes(k)) soft(); else drawTabs();
+}
+/* ms until `k` is due: its interval (a long one while the stream reports changes), longer after a slow or failed read */
+function due(k) {
+  const s = S[k], base = streamOn && k !== 'resources' ? 60000 : EVERY[k];
+  return s.at + Math.max(base, s.took * 4) * Math.min(8, 2 ** s.fails) - Date.now();
+}
+/* read what the open tab shows (and the Tasks count while its list is not on screen) when it is stale or due */
+function tick(force = false) {
+  if (document.hidden) return;
+  for (const k of [...active(), ...(tab === 'tasks' ? [] : ['summary'])]) {
+    if (!wants(k)) continue;
+    if (S[k].stale || !S[k].at || force || (FEAT.refresh && due(k) <= 0)) { S[k].stale = false; load(k); }
+  }
+}
+/* after a change made here: read these again now (the ones not on screen when their tab is opened) */
+function reread(ks) { for (const k of ks) { S[k].stale = true; if (S[k].busy) S[k].busy.then(() => tick()); } tick(); }
+/* a list the lean answer left out was opened: from now on read the whole answer */
+function needFull(k) { const s = S[k]; if (s.full) return; s.full = true; s.etag = null; Promise.resolve(s.busy).then(() => load(k)); }
+function setTab(k) {
+  tab = k; remember('cuecut-hub-tab', k); $('view').innerHTML = '';
+  /* a background read for a tab just left gives way to the one now on screen */
+  for (const [n, s] of Object.entries(S)) if (s.ctl && D[n] != null && n !== 'summary' && !active().includes(n)) s.ctl.abort();
+  render();
+  for (const r of active()) if (r === 'resources' || D[r] == null) S[r].stale = true;
+  tick();
+}
+const idle = () => new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(() => ok(), {timeout: 2000}) : setTimeout(ok, 300)));
+/* once, after the first screen: the other tabs' answers, one at a time, so a tab opens with its content there (and a
+   tab the server has no answer for is hidden) */
+async function prefetch() {
+  for (const k of ['tasks', 'flow', 'progress', 'pages']) {
+    if (!wants(k) || S[k].at || S[k].busy) continue;
+    await idle();
+    if (document.hidden) return;
+    await kept(k);
+    await load(k);
+  }
+}
+function openStream() {
+  if (!('EventSource' in window) || !FEAT.refresh || window.__hubStream) return;
+  let es; try { es = new EventSource('/hub/api/stream'); } catch { return; }
+  window.__hubStream = es;
+  es.onmessage = (ev) => {
+    let v; try { v = JSON.parse(ev.data); } catch { return; }
+    streamOn = true;
+    for (const [k, ver] of Object.entries(v)) {
+      if (VERS[k] === ver || !S[k]) continue;
+      VERS[k] = ver;
+      if (S[k].etag !== `"${ver}"`) S[k].stale = true;
+    }
+    tick();
+  };
+  /* a server without a stream answers 404 and the browser gives up (CLOSED): the timers carry on as before. A
+     dropped connection is retried by the browser itself. */
+  es.onerror = () => { streamOn = false; if (es.readyState === 2) window.__hubStream = null; };
+}
+function closeStream() { if (window.__hubStream) { window.__hubStream.close(); window.__hubStream = null; } streamOn = false; }
+/* a hidden page holds no connection (a browser allows six per server, and each open stream is one); back in view
+   it reads what changed meanwhile */
+document.addEventListener('visibilitychange', () => { if (document.hidden) closeStream(); else { openStream(); tick(true); } });
 async function start() {
-  D.manifest = (await get('/hub/api/manifest')) || {};
+  D.manifest = (window.__HUB_BOOT__ && window.__HUB_BOOT__.manifest) || (await get('/hub/api/manifest')) || {};
   loadPrefs();
   /* the server's default language, until the viewer picks one (language button or settings); following the server
      stores nothing, so a later change of the server's default still applies */
@@ -821,9 +941,13 @@ async function start() {
   const wanted = D.manifest.tabs || TABS;
   if (!tab.startsWith('x:') && !(TABS.includes(tab) && wanted.includes(tab))) tab = TABS.find((k) => wanted.includes(k) && !HIDDEN.includes(k)) || 'tasks';
   render();
-  await Promise.all([loadSlow(), loadPages()]);
-  if (tab === 'resources') loadResources();
-  render();
+  /* what the browser kept from the last visit, at once; then the open tab's answer; then the rest */
+  await Promise.all([...active(), 'summary'].map(kept));
+  if ([...active(), 'summary'].some((k) => D[k] != null)) { render(); $('live').className = 'dot busy'; }
+  tick(true);
+  await Promise.all(active().map((k) => S[k].busy));
+  if (!document.hidden) openStream();
+  prefetch();
 }
 $('search').addEventListener('input', render);
 $('langbtn').onclick = () => { toggleLang(); redrawAll(); };
@@ -881,10 +1005,9 @@ $('settings').addEventListener('click', (ev) => {
   }
 });
 start();
-setInterval(() => { if (!document.hidden && FEAT.refresh) loadPages(); }, 5000);
-setInterval(() => { if (!document.hidden && FEAT.refresh) loadSlow(); }, 20000);
-setInterval(() => { if (!document.hidden && D.saved) loadSlow(); }, 5000);
-setInterval(() => { if (!document.hidden && FEAT.refresh && tab === 'resources') loadResources(); }, 5000);
+setInterval(() => tick(), 1000);
+/* after a save: ask every 5 s until an answer counted after it arrives (three minutes at most) */
+setInterval(() => { if (document.hidden || !D.saved) return; if (Date.now() - D.saved > 180000) { D.saved = 0; return; } reread([...active().filter((k) => k !== 'resources' && k !== 'pages'), 'summary']); }, 5000);
 </script>
 </body>
 </html>

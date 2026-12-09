@@ -30,6 +30,8 @@ Every field below is optional unless marked; the page draws what it gets. Within
 | GET | `/hub/api/item?id=` | `{ok, title, sub, notice, sections}` or `{ok: false, message}` |
 | GET | `/hub/api/doc?id=&name=` | `{text}` or `{error}`: one document an item listed |
 | GET | `/hub/api/pages` | `{pages, filters}` |
+| GET | `/hub/api/summary` | `{todo, generated, computing, error}`: the count on the Tasks tab, for a page that has not read the task list |
+| GET | `/hub/api/stream` | server-sent events: `data: {answer name: version}` at the start and whenever one changes; 404 when the server has none |
 | GET | `/hub/api/resources` | `{note, cards}` |
 | POST | `/hub/api/action` | `{action, item?, target?, value?}` → `{ok, message}` or `{error}` |
 | POST | `/hub/api/stop` | `{key}` → `{state}` |
@@ -40,6 +42,35 @@ the keys are those of the `L` table in `cuecut/web/hub.html` (`tasks`, `progress
 `title`, `when`, `lists`, `legend`, ...). `generated` is a Unix time; `computing` true means a newer answer is being prepared. A server that has no answer for
 a route returns `{}` or 404; the page then hides the tab.
 
+## How the page reads
+
+The page is built to show something at once and to ask for little:
+
+- **The first screen needs two requests.** `hub.html` carries the manifest (the reference server writes
+  `window.__HUB_BOOT__ = {manifest}` into it; a page served without it asks `/hub/api/manifest`), and the page then
+  reads only the answer of the open tab and draws it when it arrives. The other tabs' answers follow once, one at a
+  time, while the browser is idle; after that a tab's answer is read when the tab is opened.
+- **Versions.** `tasks`, `progress`, `flow`, `pages`, `summary` and the page's own files are sent with an
+  `ETag` and `Cache-Control: no-cache`. The page sends `If-None-Match`; an unchanged answer is a 304 and
+  nothing is redrawn. A server of your own should do the same: the ETag can be a hash of the bytes.
+- **One request at a time for each answer.** A read still in flight is never asked again, and a slow or failing
+  server is asked less often, not more.
+- **The change stream.** `GET /hub/api/stream` is a `text/event-stream` that sends one line
+  `data: {"tasks": "<version>", "flow": "<version>", ...}` when the page connects and again whenever a version
+  changes; the page reads the answers of the open tab whose version is not the one it holds. A version is the
+  answer's ETag without the quotes. While a stream is open the timers are only a safety net (once a minute);
+  a server with no stream answers 404 and the page asks every 5 to 20 seconds, as before. A hidden page closes
+  its stream.
+- **Lean answers.** `tasks` and `flow` may leave out what few visits look at and say so in `more`:
+  `{..., "buckets": {"todo": [..], "doing": [..], "done": []}, "more": {"done": 198}}` for tasks,
+  `{..., "rows": [unfinished projects], "more": {"done": 42, "": 277}}` for flow (keys: the filter keys whose
+  lists are short, and `""` for All). The page shows the counts from `more`, and when the reader opens one of
+  those lists it asks for `?full=1` from then on, which must answer everything and no `more`.
+- **Kept answers.** On `localhost` or https the page keeps the last answers in the browser (Cache API) and shows
+  them at once when it is opened again, marked as being updated, until the fresh ones arrive.
+- **Compression.** Answers go out gzipped to a client that accepts it: a provider's prepared answer with the gzip it
+  brought, anything else compressed for another device only.
+
 ## Settings
 
 The ⚙ button opens the viewer's settings, kept in that browser only: the language (the server's `lang`, 中文 or
@@ -47,7 +78,7 @@ English), which tabs show (at least one stays), and these features, all on by de
 
 | key | on | off |
 |---|---|---|
-| `refresh` | the page re-reads every 5–20 s | it reads once; reload to refresh |
+| `refresh` | the page re-reads when an answer changed (the change stream), or every 5–20 s without one | each tab is read once, when first opened; reload to refresh |
 | `newtab` | links open in a new tab | in the same tab |
 | `details` | clicking a project opens the detail panel | names are plain text |
 | `edit` | Save, Mark, actions, queue controls and Stop are shown | read only: values instead of controls |
@@ -182,7 +213,23 @@ class Provider:
     def pages(self) -> dict | list: ...          # your own pages on Pages (since 0.3.1)
     def open_page(self, key: str, request: dict) -> dict | None: ...  # /hub/open/<key> for them
     def stop_page(self, key: str) -> dict | None: ...                 # Stop for them
+    def raw(self, name: str) -> dict | None: ...  # an answer prepared ahead of time, sent as its bytes
+    def versions(self) -> dict: ...               # {answer name: version}, behind /hub/api/stream
+    def summary(self) -> dict: ...                # {todo, generated, computing, error} for /hub/api/summary
 ```
+
+**Prepared answers.** The methods above run on every request. A provider whose answers are expensive (a walk over
+many projects, a query) should build them in its own thread or process when its data changes, and hand over the
+finished bytes: `raw(name)` is asked first, with `name` one of `tasks`, `tasks.full`, `flow`, `flow.full`,
+`progress`, `pages`, `summary` (`.full` for `?full=1`), and answers
+`{"body": <the JSON as bytes>, "etag": "<version>", "gzip": <the same, gzipped; optional>}` or `None` (the
+method is then called as before). The hub sends the bytes untouched, answers 304 from the version, and sends the
+gzip to a client that takes it, so a request costs a lookup. `tasks`, `pages` and `summary` are taken from `raw()`
+only while the register holds no folder of its own, because the register's rows are otherwise merged in.
+`versions()` returns the versions of the answers that can change (`{"tasks": "...", "flow": "...", ...}`); the
+hub asks it once a second for each open page and reports the changes on `/hub/api/stream`. Without it there is no
+stream. `summary()` is the Tasks count without the task list; the register's waiting folders are added to its
+`todo`.
 
 **Your own pages.** A team often has review pages that are not CueCut folders: another local tool, a page with
 its own server. `pages()` returns Pages rows (the shape under "Pages" above, or `{pages, filters}`); they are listed
