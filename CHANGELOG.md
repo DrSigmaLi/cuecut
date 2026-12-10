@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Board: quick tags.** Every item of a board (not a pick) has one-click tags beside **+ Note**: Redo, Not good,
+  Too simple, Too busy, Wrong. A tag writes a note on the item with the tag's key as its `category` and its label as
+  the text, or "label: text" when the item's note field holds text, so the item is marked for redo with a reason in
+  one click; a second click takes that note back while it is still open. A note shows its tag, and `cuecut notes ...
+  list` prints it as `#key`. review.json `tags` (`[{"key", "label"}]`) replaces the set; `"tags": []` shows none.
+
 - **Hub: the page opens at once and asks for little.** The first screen needs the page and one answer: the manifest
   is written into `hub.html`, the open tab's answer is read first and drawn when it arrives, and the other tabs
   follow while the browser is idle. Every answer the page re-reads has a version (`ETag`): an unchanged one is a

@@ -48,6 +48,15 @@ const pageNotes = () => S.notes.filter((n) => !n.cue);
 // card took a row of each card). Open fields are kept across renders.
 const composing = new Set();
 const openOf = (id) => notesOf(id).filter((n) => ACTIVE.has(n.status)).length;
+// Quick tags (board, not pick): one click writes a note on the item with the tag's key as its category and its label
+// as the text ("label: text" when the item's note field holds text); a second click takes back that note while it is
+// open. review.json `tags` replaces the page's own set, [] shows none.
+const DEFAULT_TAGS = ['redo', 'weak', 'simple', 'busy', 'wrong'];
+const tagsOf = () => pickMode() ? []
+  : Array.isArray(S.cfg?.tags) ? S.cfg.tags : DEFAULT_TAGS.map((key) => ({key, label: t(`tag_${key}`)}));
+const tagLabel = (key) => tagsOf().find((g) => g.key === key)?.label
+  || (DEFAULT_TAGS.includes(key) ? t(`tag_${key}`) : key);
+const tagNote = (id, key) => notesOf(id).find((n) => n.category === key && ACTIVE.has(n.status));
 
 // ------------------------------------------------------------------------------------------------ items
 function renderFilters() {
@@ -61,7 +70,8 @@ function noteHtml(n) {
   if (n.status === 'done' || n.status === 'checked') acts.push(`<button class="ghost" data-status="open" data-id="${n.id}">${esc(t('reopen'))}</button>`);
   if (n.status === 'open') acts.push(`<button class="ghost" data-delete="${n.id}">${esc(t('delete'))}</button>`);
   return `<div class="note s-${n.status}">
-    <div class="note-head"><span class="badge s-${n.status}">${esc(t(n.status))}</span><span class="muted">${esc(n.id)}</span></div>
+    <div class="note-head"><span class="badge s-${n.status}">${esc(t(n.status))}</span>${n.category
+      ? `<span class="badge tag">${esc(tagLabel(n.category))}</span>` : ''}<span class="muted">${esc(n.id)}</span></div>
     <div class="note-text">${esc(n.text)}</div>
     ${n.reply ? `<div class="note-reply"><span class="muted">${esc(t('agentSays'))}:</span> ${esc(n.reply)}</div>` : ''}
     ${acts.length ? `<div class="note-actions">${acts.join('')}</div>` : ''}</div>`;
@@ -83,6 +93,7 @@ function buildItems() {
     group = it.group || group;
     return `${head}<section class="board-item" data-item="${esc(it.id)}">
       <header><strong>${esc(it.label)}</strong><span class="muted">${esc(it.sub)}</span><span class="badge"></span>
+        <span class="tag-row" data-tags="${esc(it.id)}"></span>
         <button class="ghost note-btn" data-note-open="${esc(it.id)}"></button>
         ${pickMode() ? `<button class="pick-btn" data-pick="${esc(it.id)}"></button>` : ''}</header>
       ${fields}
@@ -111,6 +122,13 @@ function renderItems() {
     const nb = sec.querySelector('.note-btn');
     nb.textContent = composing.has(id) ? t('noteClose') : t('noteOpen');
     nb.classList.toggle('on', composing.has(id));
+    const tags = tagsOf(), row = sec.querySelector('.tag-row');
+    row.hidden = !tags.length;
+    row.innerHTML = tags.map((g) => {
+      const n = tagNote(id, g.key);
+      return `<button class="ghost tag-btn${n ? ' on' : ''}" data-tag="${esc(g.key)}" data-item="${esc(id)}"
+        title="${esc(t(n ? 'tagUndo' : 'tagAdd'))}">${esc(g.label)}</button>`;
+    }).join('');
     for (const m of sec.querySelectorAll('[data-missing]')) m.textContent = t('missingImage');
     const pb = sec.querySelector('.pick-btn');
     if (pb) {
@@ -178,6 +196,24 @@ async function addNote(form) {
     await loadNotes();
     await loadRound();
   } catch (e) { toast(`${t('error')}: ${e.message}`, true); }
+}
+
+async function quickTag(id, key) {
+  const old = tagNote(id, key), label = tagLabel(key);
+  if (old) {  // a second click takes the tag back, while the agent has not started on it
+    if (old.status !== 'open') { toast(t('tagTaken')); return; }
+    if (old.text !== label && !confirm(`${t('confirmDelete')} ${old.id}?\n${old.text}`)) return;
+    await api(`/api/notes/${old.id}`, {method: 'DELETE'});
+  } else {
+    const form = document.querySelector(`.board-composer[data-item="${CSS.escape(id)}"]`);
+    const ta = form?.querySelector('textarea'), typed = composing.has(id) ? (ta?.value.trim() || '') : '';
+    const index = (S.cfg?.items || []).findIndex((it) => it.id === id);
+    await api('/api/notes', {method: 'POST', body: {t: Math.max(index, 0), cue: id, category: key,
+      text: typed ? `${label}${t('tagSep')}${typed}` : label}});
+    if (typed) { ta.value = ''; composing.delete(id); }
+  }
+  await loadNotes();
+  await loadRound();
 }
 
 // ------------------------------------------------------------------------------------------------ the round
@@ -281,6 +317,7 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   try {
     if (b.dataset.filter) { S.filter = b.dataset.filter; renderFilters(); renderItems(); return; }
+    if (b.dataset.tag) return await quickTag(b.dataset.item, b.dataset.tag);
     if (b.dataset.noteOpen) {
       const id = b.dataset.noteOpen;
       if (composing.has(id)) composing.delete(id); else composing.add(id);

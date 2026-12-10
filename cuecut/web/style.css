@@ -256,6 +256,13 @@ body.board-page { display: block; height: auto; min-height: 100%; }
 .note-btn.on { color: var(--accent); border-color: var(--accent); }
 .board-item > header .note-btn { margin-left: auto; }
 .board-item > header .note-btn + .pick-btn { margin-left: 0; }
+/* quick tags: one click marks the item for redo with a reason; a lit tag has an open note behind it */
+.board-item > header .tag-row { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+.board-item > header .tag-row[hidden] { display: none; }
+.board-item > header .tag-row:not([hidden]) + .note-btn { margin-left: 0; }
+.tag-btn { font-size: 12px; padding: 1px 8px; }
+.tag-btn.on { color: var(--open); border-color: var(--open); font-weight: 600; }
+.badge.tag { color: var(--open); border-color: var(--open); }
 /* the page note (0.4.7): one line above the items for a note on the whole board, its notes listed above the line */
 .page-notes { max-width: 1840px; margin: 8px auto 0; padding: 0 16px; }
 .page-notes.has .page-notes-list { border: 1px solid var(--open); border-radius: 8px; padding: 2px 10px; margin-bottom: 6px; background: var(--panel); }

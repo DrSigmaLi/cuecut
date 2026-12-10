@@ -46,7 +46,8 @@ def _line(n: dict) -> str:
         span = "whole page"
     else:
         span = _fmt_t(n["t"]) + (f"-{_fmt_t(n['t2'])}" if n.get("t2") is not None else "")
-    s = f"{n['id']}  {span:>17}  [{n['status']}]  {n['text']}"
+    tag = f" #{n['category']}" if n.get("category") else ""  # a board's quick tag, or a category an agent set
+    s = f"{n['id']}  {span:>17}  [{n['status']}]{tag}  {n['text']}"
     if n.get("suggest"):
         s += f"\n{'':8}suggest: {n['suggest']}"
     if n.get("reply"):

@@ -38,6 +38,12 @@ The page shows the items one under another; a note is written on an item (its `c
 item's position). An item with no open note passes, and Approve passes the whole board; the approval records every
 image's sha256.
 
+Quick tags: each item of a board (not a pick) has one-click tags beside + Note. A tag writes a note on the item with
+the tag's key as its `category` and its label as the text (or "label: text" when the note field holds text); clicking
+it again while that note is still open takes it back. Without `tags` the page offers its own five (redo, weak, simple,
+busy, wrong, labelled in the page's language); `"tags": [{"key": "redo", "label": "Redo"}, ...]` replaces them and
+`"tags": []` shows none. A key is 1 to 24 of a-z 0-9 _ -.
+
 Pick mode: a board whose review.json also names `"pick": {"count": 3, "ranked": true}` asks the reviewer to choose
 `count` of the items, in rank order (titles, covers, takes). An item may then have no image and carry `fields`
 ([{label, value}] lines) and a `group` (a heading items are listed under). `"sizes": [240, 120]` also shows each
@@ -55,6 +61,7 @@ say) can then share one project, each with its own notes. `root` must be the rev
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -97,6 +104,7 @@ class Config:
     pick: dict | None = None  # pick mode: {count, ranked}
     sizes: list[int] = field(default_factory=list)  # widths each item's first picture is also shown at
     brief: list[dict] = field(default_factory=list)  # background shown beside the work: [{label, text}]
+    tags: list[dict] | None = None  # board quick tags [{key, label}]; None: the page's own set
 
     def rel(self, p: Path | None) -> str | None:
         return p.relative_to(self.root).as_posix() if p else None
@@ -175,6 +183,7 @@ def load(folder: str | Path, **over) -> Config:
     cfg.items = items
     cfg.pick, cfg.sizes = pick, list(sizes)
     cfg.brief = brief_rows(doc.get("brief"))
+    cfg.tags = tag_rows(doc.get("tags"))
     cfg.watched = [p for p in (media, audio, cues, rem and rem.props, rem and rem.entry, cfg_file) if p]
     cfg.watched += [p for it in items for p in it["images"]]
     cfg.hooks = entries(doc.get("hooks"), "hooks")
@@ -235,6 +244,29 @@ def brief_rows(raw) -> list[dict]:
         if not (isinstance(row, dict) and isinstance(row.get("label"), str) and isinstance(row.get("text", ""), str)):
             raise ConfigError(f"brief[{i}] must be {{\"label\": text, \"text\": text}}")
         out.append({"label": row["label"], "text": row.get("text", "")})
+    return out
+
+
+TAG_KEY = re.compile(r"[a-z0-9_-]{1,24}")
+
+
+def tag_rows(raw) -> list[dict] | None:
+    """review.json's `tags`: [{"key": "redo", "label": "Redo"}], a board's quick tags. None when absent (the page
+    offers its own); [] shows none."""
+    if raw is None:
+        return None
+    if not isinstance(raw, list):
+        raise ConfigError('tags must be a list: [{"key": "redo", "label": "Redo"}]')
+    out, seen = [], set()
+    for i, row in enumerate(raw):
+        key = row.get("key") if isinstance(row, dict) else None
+        label = row.get("label") if isinstance(row, dict) else None
+        if not (isinstance(key, str) and TAG_KEY.fullmatch(key) and isinstance(label, str) and label.strip()):
+            raise ConfigError(f"tags[{i}] must be {{\"key\": 1-24 of a-z 0-9 _ -, \"label\": text}}")
+        if key in seen:
+            raise ConfigError(f"tags[{i}]: key {key!r} is used twice")
+        seen.add(key)
+        out.append({"key": key, "label": label.strip()})
     return out
 
 

@@ -159,6 +159,13 @@ board, and like a cut it is refused while a note is open. Hand back, `wait`, `re
 a cut, and the approval records every picture's sha256. A picture that is not on disk shows as a gap.
 `python examples/make_board_demo.py board_demo` makes one to try.
 
+**Quick tags.** Beside **+ Note** each item has one-click tags: Redo, Not good, Too simple, Too busy, Wrong. A tag
+writes a note on the item whose `category` is the tag's key and whose text is its label (or `label: text` when the
+item's note field holds text), so a picture is marked for redo, with a reason, in one click; clicking the lit tag
+again takes that note back while it is still open. `cuecut notes ... list` prints the tag as `#simple`. Replace the
+set with `"tags": [{"key": "redo", "label": "Redo"}, {"key": "flat", "label": "Too flat"}]` in `review.json`, or hide
+it with `"tags": []`. A pick board shows no tags.
+
 ### Pick mode: choose k, in rank order
 
 Add `"pick": {"count": 3, "ranked": true}` to a board and the reviewer chooses three items in rank order (titles,

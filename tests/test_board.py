@@ -72,6 +72,30 @@ class BoardFolder(unittest.TestCase):
             cli.main(["notes", str(self.folder), "list"])
         self.assertIn("item f03", out.getvalue())
 
+    def test_cli_prints_a_tag(self):
+        f = api.open_folder(self.folder)
+        f.add(1, "Too simple", cue="f02", category="simple")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            cli.main(["notes", str(self.folder), "list"])
+        self.assertIn("[open] #simple  Too simple", out.getvalue())
+
+    def test_tags(self):
+        self.assertIsNone(config.load(self.folder).tags)  # absent: the page offers its own set
+        doc = json.loads((self.folder / "review.json").read_text(encoding="utf-8"))
+        self.write({**doc, "tags": [{"key": "redo", "label": " Redo "}, {"key": "too-flat", "label": "Too flat"}]})
+        self.assertEqual(config.load(self.folder).tags,
+                         [{"key": "redo", "label": "Redo"}, {"key": "too-flat", "label": "Too flat"}])
+        self.write({**doc, "tags": []})
+        self.assertEqual(config.load(self.folder).tags, [])
+        for bad, why in [({"key": "redo"}, "tags[0]"), ([{"key": "Redo", "label": "x"}], "tags[0]"),
+                         ([{"key": "a", "label": ""}], "tags[0]"),
+                         ([{"key": "a", "label": "x"}, {"key": "a", "label": "y"}], "twice")]:
+            self.write({**doc, "tags": bad})
+            with self.assertRaises(config.ConfigError, msg=why) as e:
+                config.load(self.folder)
+            self.assertIn(why if why == "twice" else "tags", str(e.exception))
+
     def test_the_page_and_its_config(self):
         srv, _app = make_server(config.load(self.folder), port=0)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -81,6 +105,8 @@ class BoardFolder(unittest.TestCase):
             self.assertIn("board.js", html)
             c = json.loads(urllib.request.urlopen(base + "/api/config", timeout=10).read())
             self.assertEqual((c["mode"], c["items"][1]["id"], len(c["items"][1]["images"])), ("board", "f02", 2))
+            self.assertIn("tags", c)
+            self.assertIsNone(c["tags"])
             img = urllib.request.urlopen(base + c["items"][0]["images"][0], timeout=10)
             self.assertEqual(img.headers["Content-Type"], "image/png")
             self.assertEqual(urllib.request.urlopen(base + "/_desk/board.js", timeout=10).status, 200)
