@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Hub: filter by owner.** When the answer lists `owners`, Overview and Tasks have a row of owner chips (Anyone,
+  each agent in its colour, nobody) beside their own chips, with a count each. One choice serves both tabs and is
+  kept in the browser, so the work of one agent can be followed across them. A task names its agent with `owner`;
+  a project's owner may list further agents in `keys`, and a project also shows for the agent that owns one of its
+  steps under way.
+
 - **Board: quick tags.** Every item of a board (not a pick) has one-click tags beside **+ Note**: Redo, Not good,
   Too simple, Too busy, Wrong. A tag writes a note on the item with the tag's key as its `category` and its label as
   the text, or "label: text" when the item's note field holds text, so the item is marked for redo with a reason in

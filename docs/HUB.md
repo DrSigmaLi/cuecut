@@ -108,6 +108,11 @@ accepts actions, so a server that must refuse changes refuses them itself.
 `groups[group]`, or by the task's own `group_label`), opens the groups named in `urgent` and the short ones, and
 collapses the rest. `item` makes the label open the detail panel; `open` is a link the **Open** button follows.
 
+`owners` (optional, the same list as the Overview's) and a task's `owner` (the shape of a project's owner below, or
+`null`) add the **owner filter**: a chip per owner, **Anyone** and **nobody**, beside the bucket chips. It is one
+choice shared with the Overview, kept in the browser, so picking an agent on one tab shows only that agent's work on
+both. An answer without `owners` is not filtered and leaves the choice as it is.
+
 `acted` (optional) says the task has been dealt with since the list was counted, for a provider whose list is
 counted every few minutes: `{kind, at, n, label, tip}`. `kind` is `approved` or `handed_back` (done: the row is
 dimmed and moves to the end of its group) or `marked` (notes or picks made, the turn not handed back: an amber
@@ -157,6 +162,9 @@ does. The colour is the state.
   moves as before. A step's own `owner` (same shape, or `null`)
   overrides the row's for that arrow, for a step another agent does. A server that sends `owners` should not send
   `turn: "agent"` for a row with no owner, since nobody is working on it; `idle` says that.
+  An owner may carry `keys`, the other agents a project shared among several also belongs to. With `owners`, the
+  toolbar has the **owner filter** (see Tasks): a row shows for an agent when its owner's `key` or `keys` names it,
+  or when one of its `wip` steps has that agent as its own owner; **nobody** shows the rows with neither.
 
 ## Detail panel
 
