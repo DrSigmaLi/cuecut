@@ -65,6 +65,7 @@
   .task .who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .task .who small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
   .task .ref { color: var(--muted); font-size: 12px; }
+  .task .gtag { color: var(--muted); font-size: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-right: 6px; white-space: nowrap; }
   .task .act { display: flex; gap: 6px; align-items: center; }
   .task .act .note { display: inline-flex; gap: 4px; } .task .act .note input { width: 220px; }
   /* a task already handled (the server's `acted`, or a button pressed in this browser): marked, dimmed, last */
@@ -283,7 +284,7 @@ const L = {
        flow: 'Overview', turn_human: 'You', turn_agent: 'Agent', turn_idle: 'Idle', turn_done: 'Done', turn_bad: 'Problem',
        c_human: 'Your move', c_agent: "Agent's move", c_idle: 'Nobody on it', legBox: 'person', legArrow: 'agent',
        legWait: 'your move', legWip: "agent's move", legDone: 'done', legTodo: 'not yet', waitingHere: '{n} waiting for a person here',
-       workingHere: '{n} with an agent here', owner: 'Owner', anyOwner: 'Anyone', noOwner: 'nobody', noOwnerTip: 'No agent is responsible for this project',
+       workingHere: '{n} with an agent here', owner: 'Owner', anyOwner: 'Anyone', noOwner: 'nobody', noOwnerTip: 'No agent is responsible for this project', sortBy: 'Sort', sortKind: 'By kind', sortDue: 'By date', sortDueTip: 'Soonest date first, undated last',
        acted_approved: 'Approved', acted_handed_back: 'Handed back', acted_answered: 'Answered', acted_opened: 'Opened',
        acted_marked: '{n} marked, not handed back', acted_marked0: 'Marked, not handed back',
        actedTip: 'Handled after this list was counted; it leaves the list at the next count.',
@@ -307,7 +308,7 @@ const L = {
        flow: '总览', turn_human: '你', turn_agent: '代理', turn_idle: '停着', turn_done: '完成', turn_bad: '异常',
        c_human: '轮到你', c_agent: '轮到代理', c_idle: '没人在做', legBox: '人工', legArrow: '代理',
        legWait: '轮到你', legWip: '轮到代理', legDone: '已完成', legTodo: '未到', waitingHere: '{n} 个在这里等人',
-       workingHere: '{n} 个在这里等代理', owner: '负责', anyOwner: '全部', noOwner: '无人', noOwnerTip: '没有代理负责这个项目',
+       workingHere: '{n} 个在这里等代理', owner: '负责', anyOwner: '全部', noOwner: '无人', noOwnerTip: '没有代理负责这个项目', sortBy: '排序', sortKind: '按类别', sortDue: '按发布时间', sortDueTip: '距离计划发布日期越近越靠前，没有日期的排最后',
        acted_approved: '已通过', acted_handed_back: '已交回', acted_answered: '已回答', acted_opened: '已打开',
        acted_marked: '已标注 {n} 处，未交回', acted_marked0: '已标注，未交回',
        actedTip: '这次统计之后已经处理过；下次统计后会移出列表。', openedTip: '在这个浏览器里打开过；还没有交回。',
@@ -344,7 +345,7 @@ function loadPrefs() {
 const tgt = () => FEAT.newtab ? ' target="_blank" rel="noopener"' : '';
 let tab = recall('cuecut-hub-tab', '');  // '' until the manifest names the first tab
 const sub = {flow: recall('cuecut-hub-sub-flow', null), tasks: recall('cuecut-hub-sub-tasks', 'todo'), progress: recall('cuecut-hub-sub-progress', ''), pages: recall('cuecut-hub-sub-pages', 'all'),
-             owner: recall('cuecut-hub-sub-owner', '')};  /* the owner filter: one choice for Overview and Tasks */
+             owner: recall('cuecut-hub-sub-owner', ''), sort: recall('cuecut-hub-sub-sort', 'kind')};  /* the owner filter: one choice for Overview and Tasks */
 const q = () => $('search').value.trim().toLowerCase();
 const hit = (...xs) => !q() || xs.join(' ').toLowerCase().includes(q());
 async function get(url) { try { const r = await fetch(url, {cache: 'no-store'}); return r.ok ? await r.json() : null; } catch { return null; } }
@@ -413,22 +414,41 @@ function renderTasks(el) {
   const counts = Object.fromEntries(['todo', 'doing', 'done'].map((k) => [k, k in M ? (ok ? null : M[k]) : own(k).length]));
   if (!['todo', 'doing', 'done'].includes(sub.tasks)) sub.tasks = 'todo';
   const ownCount = (k) => sub.tasks in M ? null : (B[sub.tasks] || []).filter((x) => ownerHit(x.owner, [], k)).length;
-  const head = `<div class="toolbar">${chips('tasks', [['todo', t('todo')], ['doing', t('doing')], ['done', t('done')]], counts)}${ownerChips(OW, ownCount)}<span class="sp"></span>${statusNote(T)}</div>`;
+  const head = `<div class="toolbar">${chips('tasks', [['todo', t('todo')], ['doing', t('doing')], ['done', t('done')]], counts)}${ownerChips(OW, ownCount)}${sub.tasks === 'todo' ? sortChips() : ''}<span class="sp"></span>${statusNote(T)}</div>`;
   if (sub.tasks in M) { needFull('tasks'); el.innerHTML = head + skel(); return; }
   const items = own(sub.tasks).filter((x) => hit(x.label, x.sub, x.text, x.ref));
   if (!items.length) { el.innerHTML = head + `<div class="empty">${q() || ok ? t('nomatch') : T.generated || counts.todo + counts.doing + counts.done ? t('none') : t('first')}</div>`; return; }
-  const groups = new Map();
-  for (const x of items) { const g = tx((T.groups || {})[x.group] || x.group_label) || t(x.group || ''); if (!groups.has(g)) groups.set(g, {key: x.group, rows: []}); groups.get(g).rows.push(x); }
-  const urgent = new Set(T.urgent || []);
+  const gname = (x) => tx((T.groups || {})[x.group] || x.group_label) || t(x.group || '');
   pruneMarks();
+  if (sub.tasks === 'todo' && sub.sort === 'due') {  /* one list, soonest date first, handled ones last; each row names its kind */
+    const rows = items.map((x, i) => [x, i]).sort(([a, i], [b, j]) => handled(a) - handled(b) || dueCmp(a, b) || i - j).map(([x]) => x);
+    el.innerHTML = head + `<div class="card">${rows.slice(0, 300).map((x) => taskRow(x, gname(x))).join('')}${rows.length > 300 ? `<div class="task hn">${t('more', {n: rows.length - 300})}</div>` : ''}</div>`;
+    return;
+  }
+  let groups = new Map();
+  for (const x of items) { const g = gname(x); if (!groups.has(g)) groups.set(g, {key: x.group, rows: []}); groups.get(g).rows.push(x); }
+  if (sub.tasks === 'todo') {  /* by kind: the provider's `group_order`, then the order of `groups`; any other kind after, as it came */
+    const order = [...(Array.isArray(T.group_order) ? T.group_order : []), ...Object.keys(T.groups || {})];
+    const rank = (k) => { const i = order.indexOf(k); return i < 0 ? order.length : i; };
+    groups = new Map([...groups].map((e, i) => [e, i]).sort(([a, i], [b, j]) => rank(a[1].key) - rank(b[1].key) || i - j).map(([e]) => e));
+  }
+  const urgent = new Set(T.urgent || []);
   el.innerHTML = head + [...groups].map(([g, {key, rows}]) => {
     const open = q() || urgent.has(key) || rows.length <= 15;
     rows = [...rows].sort((a, b) => handled(a) - handled(b));  /* handled ones last, the rest in the server's order */
-    return `<details class="card" ${open ? 'open' : ''} data-g="${esc(sub.tasks + ':' + g)}"><summary>${esc(g)}<small>${rows.length}</small></summary>${rows.slice(0, 300).map(taskRow).join('')}${rows.length > 300 ? `<div class="task hn">${t('more', {n: rows.length - 300})}</div>` : ''}</details>`;
+    return `<details class="card" ${open ? 'open' : ''} data-g="${esc(sub.tasks + ':' + g)}"><summary>${esc(g)}<small>${rows.length}</small></summary>${rows.slice(0, 300).map((x) => taskRow(x)).join('')}${rows.length > 300 ? `<div class="task hn">${t('more', {n: rows.length - 300})}</div>` : ''}</details>`;
   }).join('');
   el.querySelectorAll('details[data-g]').forEach((d) => { const k = 'cuecut-hub-open-' + d.dataset.g, v = recall(k, null); if (v !== null && !q()) d.open = v === '1'; d.addEventListener('toggle', () => remember(k, d.open ? '1' : '0')); });
 }
-function taskRow(x) {
+/* the To-do sort: by kind (grouped, in the provider's order) or by date (one list, soonest first). A task's date is
+   its `due` (an ISO date), else its `when.date`; a task with neither goes last. */
+function sortChips() {
+  return `<span class="ownf"><span class="hn">${esc(t('sortBy'))}</span><span class="chips">${[['kind', t('sortKind'), ''], ['due', t('sortDue'), t('sortDueTip')]].map(([k, label, tip]) =>
+    `<button class="${sub.sort === k ? 'on' : ''}" data-sub="sort:${k}"${tip ? ` title="${esc(tip)}"` : ''}>${esc(label)}</button>`).join(' ')}</span></span>`;
+}
+const dueOf = (x) => { const d = x.due || (x.when || {}).date; return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : ''; };
+function dueCmp(a, b) { const p = dueOf(a), r = dueOf(b); return p === r ? 0 : !p ? 1 : !r ? -1 : p < r ? -1 : 1; }
+function taskRow(x, kind = '') {
   const label = x.item ? `<span class="ep" data-item="${esc(x.item)}" title="${t('item')}">${esc(x.label)}</span>` : esc(x.label);
   const acts = !FEAT.edit ? '' : (x.actions || []).map((a) => {
     const attr = esc(JSON.stringify({action: a.action, item: x.item, target: a.target ?? x.id, value: a.value, confirm: a.confirm, input: a.input ? 1 : undefined}));
@@ -439,7 +459,7 @@ function taskRow(x) {
   }).join('');
   const a = actedOf(x);
   return `<div class="task${handled(x) ? ' handled' : ''}" data-rk="${esc(rowKey(x))}"><div class="who">${label}<small>${x.sub ? esc(x.sub) : '&nbsp;'}</small></div>
-    <div class="what">${esc(x.text)}${x.ref ? ` <span class="ref">${esc(x.ref)}</span>` : ''}</div>
+    <div class="what">${kind ? `<span class="gtag">${esc(kind)}</span>` : ''}${esc(x.text)}${x.ref ? ` <span class="ref">${esc(x.ref)}</span>` : ''}</div>
     <div class="act">${a ? actedHtml(a) : ''}${x.when ? whenHtml(x.when) : ''}${acts}${openBtn(x.open, sub.tasks === 'todo')}</div></div>`;
 }
 /* Handled tasks. A provider's task list is counted every so often, so a task the reviewer has just dealt with stays

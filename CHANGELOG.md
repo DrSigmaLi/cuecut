@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Hub: sort To do by kind or by date.** A Sort chip pair beside the To do chips: **By kind** groups the tasks in
+  the provider's order (a new optional `group_order`, then `groups`); **By date** lists them in one card, soonest
+  date first (a task's optional `due`, else `when.date`) and undated last, each row tagged with its kind. The choice
+  is kept in the browser.
+
 - **The page opens in the folder's language.** A new `ui_lang` (`en` or `zh`) in review.json, else `lang`, is the
   page's language until the viewer switches it. Before, a page opened in English whenever its address had never
   been switched in that browser, so pages of the same work on different ports showed different languages. The page

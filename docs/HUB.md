@@ -108,6 +108,12 @@ accepts actions, so a server that must refuse changes refuses them itself.
 `groups[group]`, or by the task's own `group_label`), opens the groups named in `urgent` and the short ones, and
 collapses the rest. `item` makes the label open the detail panel; `open` is a link the **Open** button follows.
 
+On **To do**, a **Sort** chip pair picks how the bucket is laid out, kept in the browser. **By kind** (the default)
+groups it, the groups in the order of the answer's optional `group_order` (a list of group keys), then of `groups`,
+then any other group as it came; rows inside a group keep the server's order. **By date** is one list, soonest date
+first and undated tasks last, each row tagged with its kind. A task's date is its optional `due` (an ISO date), else
+its `when.date`.
+
 `owners` (optional, the same list as the Overview's) and a task's `owner` (the shape of a project's owner below, or
 `null`) add the **owner filter**: a chip per owner, **Anyone** and **nobody**, beside the bucket chips. It is one
 choice shared with the Overview, kept in the browser, so picking an agent on one tab shows only that agent's work on

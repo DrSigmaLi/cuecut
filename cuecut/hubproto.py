@@ -202,6 +202,8 @@ def tasks(rows: list[dict]) -> dict:
         for k in ("generated", "computing", "note", "error"):
             if k in extra:
                 out[k] = extra[k]
+        if isinstance(extra.get("group_order"), list):  # the To do 'By kind' order; the register's rounds lead
+            out["group_order"] = list(dict.fromkeys(["rounds", *extra["group_order"]]))
     return out
 
 
