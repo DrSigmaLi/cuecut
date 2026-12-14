@@ -86,6 +86,7 @@ same stem (`cut.srt`, `cut.vtt`, `cut.cues.json`) supplies the lines. A `review.
 | `cue_offset` | seconds added to every cue (narration that starts after an intro) |
 | `audio_offset` | where in the cut the `audio` file starts, in seconds: the waveform is drawn that much later. For a Remotion composition whose narration begins after an intro |
 | `lang` | `en` counts words per second, `zh` characters per second; guessed from the text when absent |
+| `ui_lang` | `en` or `zh`: the language the page opens in until the viewer switches it in that browser (default: `lang` when it is `en` or `zh`, else English) |
 | `state_dir` | where `notes.json`, `round.json`, `events.log` and the Remotion bundle go (default `.review`) |
 | `root` | a parent folder that the paths above are relative to and that the page serves (default: the folder itself); see "A review folder inside a project" |
 | `remotion` | see below |

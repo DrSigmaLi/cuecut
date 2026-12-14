@@ -157,7 +157,7 @@ class App:
     def config_payload(self) -> dict:
         c = self.cfg
         return {"title": c.title, "mode": self.mode(), "media": self.file_url(c.media), "audio": self.file_url(c.audio),
-                "mediaName": c.rel(c.media), "cues": c.rel(c.cues), "lang": c.lang,
+                "mediaName": c.rel(c.media), "cues": c.rel(c.cues), "lang": c.lang, "uiLang": c.interface_lang(),
                 "waveform": bool(c.audio), "folder": c.folder.name, "choices": bool(c.choices),
                 "untrusted": hooks.untrusted(c), "trustCmd": f'cuecut trust "{c.folder}"',
                 "items": [{"id": it["id"], "label": it["label"], "sub": it["sub"], "group": it.get("group", ""),

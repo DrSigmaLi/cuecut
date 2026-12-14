@@ -386,6 +386,19 @@ class TextModeTest(unittest.TestCase):
         b = media.load_cues(self.d / "b.json")
         self.assertEqual((b[0]["start"], b[0]["end"], b[0].get("approx")), (2.0, 3.5, None))
 
+    def test_the_interface_language_comes_from_ui_lang_else_lang(self):
+        def ui(doc):
+            (self.d / "review.json").write_text(json.dumps({"cues": "script.md", **doc}), encoding="utf-8")
+            srv, app = make_server(config.load(self.d), port=0)
+            srv.server_close()
+            return app.config_payload()["uiLang"]
+        self.assertEqual(ui({}), None)  # the page's own default (English) until the viewer picks one
+        self.assertEqual(ui({"lang": "zh"}), "zh")
+        self.assertEqual(ui({"lang": "en", "ui_lang": "zh"}), "zh")
+        self.assertEqual(ui({"lang": "de"}), None)
+        with self.assertRaises(config.ConfigError):
+            ui({"ui_lang": "fr"})
+
     def test_a_folder_with_cues_and_no_media_is_text_mode(self):
         cfg = config.load(self.d)
         self.assertIsNone(cfg.media)

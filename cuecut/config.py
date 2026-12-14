@@ -10,6 +10,7 @@ review.json (every key optional; paths are relative to the folder, or to `root` 
       "cue_offset": 0.0,                   # seconds added to every cue time
       "audio_offset": 0.0,                 # where in the cut the audio file starts (Remotion mode): shifts the waveform
       "lang":    "en",                     # "en" counts words per second, "zh" characters per second
+      "ui_lang": "zh",                     # "en" or "zh": the page's language until the viewer picks one (default: lang)
       "state_dir": ".review",              # where notes.json and events.log live (always relative to this folder)
       "hooks": [...],                      # commands run when something happens (hooks.py); need `cuecut trust`
       "gates": [...],                      # commands that can refuse `ready` or an approval; need `cuecut trust`
@@ -105,6 +106,11 @@ class Config:
     sizes: list[int] = field(default_factory=list)  # widths each item's first picture is also shown at
     brief: list[dict] = field(default_factory=list)  # background shown beside the work: [{label, text}]
     tags: list[dict] | None = None  # board quick tags [{key, label}]; None: the page's own set
+    ui_lang: str | None = None  # "en" or "zh": the interface language until the viewer picks one; None: from lang
+
+    def interface_lang(self) -> str | None:
+        """The page's interface language until the viewer picks one: `ui_lang`, else `lang` when the page has it."""
+        return next((x for x in (self.ui_lang, self.lang) if x in ("en", "zh")), None)
 
     def rel(self, p: Path | None) -> str | None:
         return p.relative_to(self.root).as_posix() if p else None
@@ -184,6 +190,9 @@ def load(folder: str | Path, **over) -> Config:
     cfg.pick, cfg.sizes = pick, list(sizes)
     cfg.brief = brief_rows(doc.get("brief"))
     cfg.tags = tag_rows(doc.get("tags"))
+    if doc.get("ui_lang") not in (None, "en", "zh"):
+        raise ConfigError(f"ui_lang must be \"en\" or \"zh\", not {doc.get('ui_lang')!r}")
+    cfg.ui_lang = doc.get("ui_lang")
     cfg.watched = [p for p in (media, audio, cues, rem and rem.props, rem and rem.entry, cfg_file) if p]
     cfg.watched += [p for it in items for p in it["images"]]
     cfg.hooks = entries(doc.get("hooks"), "hooks")

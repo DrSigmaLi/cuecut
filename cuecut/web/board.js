@@ -2,7 +2,7 @@
 // large, one under another, with its notes and a field for a new one. A note is on an item: its `cue` is the item's
 // id and its `t` the item's position. An item with no open note passes; Approve passes the whole board. The round
 // (hand back, approve, withdraw) works as on the cut page and the agent answers from the command line as for a cut.
-import {t, tf, toggleLang} from './i18n.js';
+import {t, tf, toggleLang, defaultLang, lang as uiLang} from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const S = {cfg: null, state: {}, notes: [], round: null, filter: 'all', gate: '', picks: []};
@@ -276,6 +276,7 @@ async function loadRound() {
   renderRound();
 }
 function renderAll() {
+  document.documentElement.lang = uiLang() === 'zh' ? 'zh-CN' : 'en';
   $('title').textContent = S.cfg?.title || 'CueCut';
   document.title = `${S.cfg?.title || 'CueCut'} · CueCut`;
   $('hint').textContent = pickMode() ? tf('pickHint', {n: S.cfg.pick.count}) : t('boardHint');
@@ -292,7 +293,7 @@ async function poll() {
     S.state = st;
     $('live').className = 'dot' + (st.error ? ' err' : '');
     $('live').title = st.error || '';
-    if (st.boot !== prev.boot) { S.cfg = await api('/api/config'); buildItems(); renderAll(); }
+    if (st.boot !== prev.boot) { S.cfg = await api('/api/config'); defaultLang(S.cfg.uiLang); buildItems(); renderAll(); }
     if (st.notes !== prev.notes) await loadNotes();
     if (st.ranked !== prev.ranked) await loadPicks();
     if (st.notes !== prev.notes || st.round !== prev.round || st.ranked !== prev.ranked) await loadRound();

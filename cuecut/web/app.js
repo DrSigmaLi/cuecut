@@ -1,6 +1,6 @@
 // CueCut page. Plays the folder's media (or a Remotion composition), draws the waveform, lines and notes on one
 // timeline, and keeps notes in sync with the server, which an agent answers from the command line.
-import {t, tf, toggleLang, lang as uiLang} from './i18n.js';
+import {t, tf, toggleLang, defaultLang, lang as uiLang} from './i18n.js';
 import {cueRates, guessLang, rateStats, rateClass, windowRate, RATE_COLORS, fmtRate} from './speech_rate.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1158,6 +1158,8 @@ function applyText() {
 async function main() {
   applyText();
   S.cfg = await api('/api/config');
+  defaultLang(S.cfg.uiLang);
+  applyText();
   S.state = await api('/api/state');
   document.title = `${S.cfg.title} · CueCut`;
   $('title').textContent = S.cfg.title;

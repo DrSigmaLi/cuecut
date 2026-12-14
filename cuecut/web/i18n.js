@@ -136,13 +136,20 @@ const STR = {
 };
 
 let current = 'en';
-try { current = localStorage.getItem('cuecut-lang') || 'en'; } catch { /* storage blocked */ }
-if (!STR[current]) current = 'en';
+let chosen = false;  // the viewer picked a language in this browser: the folder's default no longer applies
+try { const kept = localStorage.getItem('cuecut-lang'); if (STR[kept]) { current = kept; chosen = true; } } catch { /* storage blocked */ }
 
 export const lang = () => current;
+// The folder's interface language (review.json `ui_lang`, else `lang`), used until the viewer picks one. Each page
+// has its own address and so its own browser storage: without this a page opened in English whenever that address
+// had never been switched, whatever the review folder was written in.
+export function defaultLang(l) {
+  if (!chosen && STR[l]) current = l;
+}
 export const t = (k) => STR[current][k] ?? STR.en[k] ?? k;
 export const tf = (k, vars) => String(t(k)).replace(/\{(\w+)\}/g, (_, x) => vars[x] ?? '');
 export function toggleLang() {
   current = current === 'en' ? 'zh' : 'en';
+  chosen = true;
   try { localStorage.setItem('cuecut-lang', current); } catch { /* storage blocked */ }
 }

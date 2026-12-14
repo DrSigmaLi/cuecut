@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The page opens in the folder's language.** A new `ui_lang` (`en` or `zh`) in review.json, else `lang`, is the
+  page's language until the viewer switches it. Before, a page opened in English whenever its address had never
+  been switched in that browser, so pages of the same work on different ports showed different languages. The page
+  also marks itself `zh-CN` or `en` from that language on a board as it already did on a cut.
+
 - **Hub: filter by owner.** When the answer lists `owners`, Overview and Tasks have a row of owner chips (Anyone,
   each agent in its colour, nobody) beside their own chips, with a count each. One choice serves both tabs and is
   kept in the browser, so the work of one agent can be followed across them. A task names its agent with `owner`;
