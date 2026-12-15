@@ -19,9 +19,9 @@ An approval is refused while a note is open or being worked on, and it names the
 one of those files changes afterwards the approval no longer counts and the turn is the reviewer's again.
 
 `wip` is a cut that is still being made: the agent shows it (`cuecut notes <folder> hold "<what is missing>"`) but
-does not offer it yet. The reviewer may look and write notes; handing back and approving are refused until the agent
-offers the cut with `ready`, which is the only way from `wip` to the reviewer and so runs the `ready` gates. A folder
-with no round.json starts as the reviewer's move, as before; `hold` is what makes it `wip`.
+does not offer it yet. The reviewer may look, write notes and hand them back (the turn becomes the agent's, as from
+the reviewer's move); approving is refused until the agent offers the cut with `ready`, which runs the `ready` gates.
+A folder with no round.json starts as the reviewer's move, as before; `hold` is what makes it `wip`.
 
 events.log gets one line per step, in the same feed as the notes:
     2026-12-03T13:40:00 HOLD r1 "first cut, music missing"
@@ -217,9 +217,6 @@ class RoundStore:
             doc = self._load()
             if doc["turn"] == "approved" and self._still_approved(doc["approved"]):
                 raise RoundError("this cut is approved; withdraw the approval before handing it back")
-            if doc["turn"] == "wip":
-                raise RoundError("this cut is still in progress: the agent has not offered it yet. Notes can be "
-                                 "written; hand back once it is offered")
             active = self._active(self.notes.load()["notes"])
             if self.ranked and not active:
                 raise RoundError("nothing to hand back: write a note on an item first (to approve the picks, Approve)")
@@ -322,8 +319,8 @@ class RoundStore:
         return True
 
     def hold(self, message: str = "") -> dict:
-        """The agent shows the cut as still in progress (`wip`): the reviewer can look and write notes, but cannot
-        hand back or approve until the agent offers it with `ready`. Refused on an approved cut. Runs no gate."""
+        """The agent shows the cut as still in progress (`wip`): the reviewer can look, write notes and hand them
+        back, but cannot approve until the agent offers it with `ready`. Refused on an approved cut. Runs no gate."""
         message = " ".join((message or "").split())
         with self.notes._locked():
             doc = self._load()

@@ -101,7 +101,7 @@ export const durationInFrames = (props: Props) => 30 * props.seconds;   // 或�
 | `cuecut notes <folder> add <seconds> "<text>"` | 从 agent 一侧添加标注 |
 | `cuecut notes <folder> tail [-f]` | 打印事件日志，`-f` 持续跟随 |
 | `cuecut notes <folder> wait [--timeout S]` | 一直等到审片人交回本轮或通过这一版，然后打印未关闭的标注 |
-| `cuecut notes <folder> hold ["<message>"]` | 把这一版标为制作中，附一句还缺什么：审片人可以看、可以写标注，但交回和通过要等 `ready` |
+| `cuecut notes <folder> hold ["<message>"]` | 把这一版标为制作中，附一句还缺什么：审片人可以看、写标注、交回，但通过要等 `ready` |
 | `cuecut notes <folder> ready ["<message>"]` | 把这一轮交还给审片人，附一句改了什么 |
 | `cuecut notes <folder> round [--json]` | 现在轮到谁，这一版是否已通过 |
 

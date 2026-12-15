@@ -134,7 +134,7 @@ class Folder:
 
     def hold(self, message: str = "") -> dict:
         """Show the cut as still in progress (turn `wip`), with one line saying what is missing: the reviewer can
-        look and write notes, but hand-back and approval wait for `ready`. RoundError when the cut is approved."""
+        look, write notes and hand them back, but approval waits for `ready`. RoundError when the cut is approved."""
         return self.rounds.hold(message)
 
     def wait(self, timeout: float | None = None, poll: float = 0.5) -> tuple[str, dict]:

@@ -10,7 +10,7 @@
   cuecut notes  <folder> tail   [--follow]                print events.log (and keep following it)
   cuecut notes  <folder> tail   --json [--since SEQ] [--follow]   print events.jsonl after SEQ (for programs)
   cuecut notes  <folder> wait   [--timeout S]             block until the reviewer hands the round back or approves
-  cuecut notes  <folder> hold   ["<message>"]             show the cut as in progress; hand-back and approve wait
+  cuecut notes  <folder> hold   ["<message>"]             show the cut as in progress; approval waits for ready
   cuecut notes  <folder> ready  ["<message>"]             return the turn to the reviewer (exit 4: a gate refused)
   cuecut notes  <folder> round  [--json]                  whose move it is, and whether the cut is approved
   cuecut hub    [--port 8700] [--pool 8701-8799] [--lan] [--idle-exit 10800]
@@ -300,7 +300,7 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--since", type=int, default=0, metavar="SEQ", help="with --json: only events after this seq")
     x = na.add_parser("wait", help="block until the reviewer hands the round back or approves the cut")
     x.add_argument("--timeout", type=float, metavar="SECONDS", help=f"give up after this long (exit {EXIT_TIMEOUT})")
-    x = na.add_parser("hold", help="show the cut as still in progress: no hand-back or approval until `ready`")
+    x = na.add_parser("hold", help="show the cut as still in progress: no approval until `ready`")
     x.add_argument("message", nargs="?", default="", help="one line for the reviewer: what is still missing")
     x = na.add_parser("ready", help="return the turn to the reviewer")
     x.add_argument("message", nargs="?", default="", help="one line for the reviewer: what changed")

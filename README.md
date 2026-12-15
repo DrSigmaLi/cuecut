@@ -243,7 +243,7 @@ A note in `.review/notes.json`:
 | `cuecut notes <folder> tail [-f]` | print the event log, and keep following it with `-f` |
 | `cuecut notes <folder> tail --json [--since SEQ] [-f]` | the same changes as JSON lines (`events.jsonl`), after a sequence number |
 | `cuecut notes <folder> wait [--timeout S]` | block until the reviewer hands the round back or approves the cut, then print the open notes |
-| `cuecut notes <folder> hold ["<message>"]` | show the cut as still in progress, with one line on what is missing: the reviewer can look and write notes, but cannot hand back or approve until `ready` |
+| `cuecut notes <folder> hold ["<message>"]` | show the cut as still in progress, with one line on what is missing: the reviewer can look, write notes and hand them back, but cannot approve until `ready` |
 | `cuecut notes <folder> ready ["<message>"]` | return the turn to the reviewer, with one line on what changed (exit 4 when a gate refuses) |
 | `cuecut notes <folder> round [--json]` | whose move it is, and whether the cut is approved |
 

@@ -271,16 +271,10 @@ function renderRound() {
     line = r.taken ? tf('pickedUp', {t: clock(r.taken)}) : tf('handedBack', {t: clock(r.handed_back)});
     hb.textContent = r.added ? tf('handBackAgain', {n: r.added}) : t('handedBackBtn');
     hb.disabled = !r.added;
-  } else if (r.turn === 'wip') {
-    // the agent shows the cut but has not offered it: notes may be written, hand-back and approval wait for `ready`
-    line = t('inProgress');
-    hb.textContent = t('handBack');
-    hb.disabled = true;
-    hb.title = ap.title = t('inProgressTip');
-    if (r.message) msg = `${t('agentSays')}: ${r.message}`;
   } else {
     hb.title = '';
-    line = t('yourMove') + (r.to_check ? ` · ${tf('toCheck', {n: r.to_check})}` : '');
+    // wip: the agent shows the cut but has not offered it; notes go back as usual, Approve waits for the offer
+    line = t(r.turn === 'wip' ? 'inProgress' : 'yourMove') + (r.to_check ? ` · ${tf('toCheck', {n: r.to_check})}` : '');
     const items = r.open_notes + (r.picked_choices || 0);
     hb.textContent = !items ? t('handBack') : r.picked_choices ? tf('handBackItems', {n: items}) : tf('handBackN', {n: items});
     if (r.message) msg = `${t('agentSays')}: ${r.message}`;
