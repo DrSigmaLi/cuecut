@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A cut can be shown as still in progress.** `cuecut notes <folder> hold "<what is missing>"` (and
+  `Folder.hold`) sets the round to a new turn, `wip`: the page says the cut is in progress and shows the message,
+  notes can be written, and Hand back and Approve stay disabled until the agent offers the cut with `ready`, which
+  runs the `ready` gates as before. A folder with no round.json still starts as the reviewer's move. New event
+  `round.hold`; the hub lists such a folder as in progress, not as waiting for you.
+
 - **Hub: sort To do by kind or by date.** A Sort chip pair beside the To do chips: **By kind** groups the tasks in
   the provider's order (a new optional `group_order`, then `groups`); **By date** lists them in one card, soonest
   date first (a task's optional `due`, else `when.date`) and undated last, each row tagged with its kind. The choice

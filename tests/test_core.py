@@ -129,6 +129,30 @@ class RoundTest(unittest.TestCase):
         self.assertEqual([k for k in self.kinds() if k not in ("NEW", "UPD")],
                          ["HANDBACK", "PICKUP", "HANDBACK", "PICKUP", "READY", "APPROVED"])
 
+    def test_hold_shows_the_cut_until_ready_offers_it(self):
+        state = self.round.hold("music missing")
+        self.assertEqual((state["round"], state["turn"], state["message"], state["approve_allowed"]),
+                         (1, "wip", "music missing", False))
+        self.assertEqual(self.round.hold("music missing")["turn"], "wip")  # the same hold again writes nothing
+        self.store.create(0.1, "seen early")  # notes can be written while the cut is in progress ...
+        with self.assertRaises(RoundError):  # ... but not handed back
+            self.round.handback()
+        with self.assertRaises(RoundError):
+            self.round.approve()
+        self.assertEqual(self.round.wait(timeout=0)[0], "timeout")
+        state = self.round.ready("offered")  # the offer: the reviewer's move, still round 1
+        self.assertEqual((state["round"], state["turn"], state["message"]), (1, "reviewer", "offered"))
+        self.assertEqual(self.round.handback()[0]["turn"], "agent")
+        self.assertEqual(self.round.hold("rebuilding")["turn"], "wip")  # the agent may take a handed-back cut back
+        for n in self.store.list("open,doing"):
+            self.store.update(n["id"], status="done", reply="fixed")
+        self.round.ready("v02")
+        self.round.approve()
+        with self.assertRaises(RoundError):  # an approved cut is not put on hold
+            self.round.hold("again")
+        self.assertEqual([k for k in self.kinds() if k not in ("NEW", "UPD")],
+                         ["HOLD", "READY", "HANDBACK", "HOLD", "READY", "APPROVED"])
+
     def test_approval_names_the_files_and_ends_when_they_change(self):
         state = self.round.approve()
         f = state["approved"]["files"]

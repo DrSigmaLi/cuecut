@@ -39,6 +39,7 @@ Every change to a folder's notes or round is one JSON line in `<folder>/.review/
 | `note.deleted` | `{}` |
 | `round.handback` | `{"open": [note ids]}`: the reviewer handed the round back; with choices also `"picks": [{"slot", "candidate"}]`, the picks not in the cut yet (absent when there are none) |
 | `round.pickup` | `{"by": "wait" \| "start" \| "reply"}`: the agent picked it up |
+| `round.hold` | `{"message": "..."}`: the agent showed the cut as still in progress (turn `wip`) |
 | `round.ready` | `{"message": "..."}`: the agent returned the turn |
 | `round.approved` | `{"signature": "...", "files": [{"path", "size", "sha256"}]}` |
 | `round.reopened` | `{"reason": "reviewer"}`: the reviewer withdrew an approval |

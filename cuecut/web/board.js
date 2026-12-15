@@ -245,7 +245,15 @@ function renderRound() {
     line = r.taken ? tf('pickedUp', {t: clock(r.taken)}) : tf('handedBack', {t: clock(r.handed_back)});
     hb.textContent = r.added ? tf('handBackAgain', {n: r.added}) : t('handedBackBtn');
     hb.disabled = !r.added;
+  } else if (r.turn === 'wip') {
+    // the agent shows the board but has not offered it: notes may be written, hand-back and approval wait for `ready`
+    line = t('inProgress');
+    hb.textContent = t('handBack');
+    hb.disabled = true;
+    hb.title = t('inProgressTip');
+    if (r.message) msg = `${t('agentSays')}: ${r.message}`;
   } else {
+    hb.title = '';
     line = t('yourMove') + (r.to_check ? ` · ${tf('toCheck', {n: r.to_check})}` : '');
     hb.textContent = pickMode() ? tf('handBackPicks', {n: r.open_notes})
       : r.open_notes ? tf('handBackN', {n: r.open_notes}) : t('handBack');
@@ -259,7 +267,7 @@ function renderRound() {
     .filter(Boolean).join('\n');
   ap.textContent = pickMode() ? tf('approvePicks', {n: S.cfg.pick.count}) : t('approveBoard');
   ap.disabled = !r.approve_allowed;
-  ap.title = pickMode() ? (r.approve_allowed ? '' : tf('pickTray', {n: S.cfg.pick.count}))
+  ap.title = r.turn === 'wip' ? t('inProgressTip') : pickMode() ?(r.approve_allowed ? '' : tf('pickTray', {n: S.cfg.pick.count}))
     : r.open_notes ? tf('approveBlocked', {n: r.open_notes}) : '';
   if (pickMode()) renderItems();  // the pick buttons lock while the picks are approved
   ro.textContent = t('withdraw');

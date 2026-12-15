@@ -169,6 +169,8 @@ def _round_text(r: dict) -> dict:
     if r.get("turn") == "agent":
         return zh(f"round {n} handed back" + (", picked up" if r.get("taken") else ", not picked up yet"),
                   f"第 {n} 轮已交回 · " + ("agent 已接手" if r.get("taken") else "等 agent 接手"))
+    if r.get("turn") == "wip":
+        return zh(f"round {n} · in progress", f"第 {n} 轮 · 制作中")
     if r.get("turn") == "approved":
         return zh(f"round {n} approved", f"第 {n} 轮已通过")
     en, cn = "", ""
@@ -186,7 +188,7 @@ def tasks(rows: list[dict]) -> dict:
         rd = r.get("round")
         if not rd:
             continue
-        b = "done" if r.get("done") else "todo" if r.get("needs_you") else "doing" if rd.get("turn") == "agent" else None
+        b = "done" if r.get("done") else "todo" if r.get("needs_you") else "doing" if rd.get("turn") in ("agent", "wip") else None
         if not b:
             continue
         buckets[b].append({"group": "rounds", "label": r["title"], "sub": r.get("folder", ""), "text": _round_text(rd),

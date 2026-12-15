@@ -23,6 +23,7 @@ Kinds and their data:
     round.handback   {"open": [note ids], "picks": [{slot, candidate}]}   the reviewer handed the round back;
                      picks: the choices picked and not yet in the cut
     round.pickup     {"by": "wait" | "start" | "reply"}           the agent picked the hand-back up
+    round.hold       {"message": "..."}                           the agent showed the cut as still in progress (wip)
     round.ready      {"message": "..."}                           the agent returned the turn
     round.approved   {"signature": "...", "files": [{path, size, sha256}]}
     round.reopened   {"reason": "reviewer"}                       the reviewer withdrew an approval
@@ -52,6 +53,7 @@ KINDS = {
     "note.deleted": (),
     "round.handback": ("open",),
     "round.pickup": ("by",),
+    "round.hold": ("message",),
     "round.ready": ("message",),
     "round.approved": ("signature", "files"),
     "round.reopened": ("reason",),

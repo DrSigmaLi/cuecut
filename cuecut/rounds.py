@@ -7,18 +7,24 @@ tell the agent in a chat that the notes are in.
 
 round.json in the state folder:
     round      1, 2, 3 ...; one more each time the agent returns the turn
-    turn       reviewer | agent | approved
+    turn       wip | reviewer | agent | approved
     since      when the turn last changed
     handback   {at, signature, open: [note ids]} while the turn is the agent's
     taken      when the agent picked the hand-back up (`wait` returned it, or the agent started on a note)
-    message    what the agent said when it returned the turn
+    message    what the agent said when it returned the turn, or when it put the cut on hold
     approved   {at, round, signature, files: [{path, size, mtime_ns, sha256}]}: exactly which files were approved
 
 Handing back and approving are the reviewer's: they exist on the page and in the HTTP API, not in the command line.
 An approval is refused while a note is open or being worked on, and it names the cut by the sha256 of its files; when
 one of those files changes afterwards the approval no longer counts and the turn is the reviewer's again.
 
+`wip` is a cut that is still being made: the agent shows it (`cuecut notes <folder> hold "<what is missing>"`) but
+does not offer it yet. The reviewer may look and write notes; handing back and approving are refused until the agent
+offers the cut with `ready`, which is the only way from `wip` to the reviewer and so runs the `ready` gates. A folder
+with no round.json starts as the reviewer's move, as before; `hold` is what makes it `wip`.
+
 events.log gets one line per step, in the same feed as the notes:
+    2026-12-03T13:40:00 HOLD r1 "first cut, music missing"
     2026-12-03T14:02:10 HANDBACK r2 open=3
     2026-12-03T14:02:11 PICKUP r2
     2026-12-03T14:20:45 READY r3 "v04 rendered, all three handled"
@@ -36,7 +42,7 @@ from typing import Callable
 
 from .notes import NoteStore, _quote, now_iso
 
-TURNS = ("reviewer", "agent", "approved")
+TURNS = ("wip", "reviewer", "agent", "approved")
 ACTIVE = ("open", "doing")
 
 
@@ -170,9 +176,9 @@ class RoundStore:
             added += [p["slot"] for p in picks if p not in (hb.get("picks") or [])]
         ps = self._pick_state()
         if ps is not None:  # pick mode: Approve takes exactly `count` picks and does not wait for notes
-            allowed = turn != "approved" and len(ps["picks"]) == ps["count"] and bool(self._files())
+            allowed = turn not in ("approved", "wip") and len(ps["picks"]) == ps["count"] and bool(self._files())
         else:
-            allowed = turn != "approved" and not active and not cc["open"] and not cc["picked"] and bool(self._files())
+            allowed = turn not in ("approved", "wip") and not active and not cc["open"] and not cc["picked"] and bool(self._files())
         return {
             "round": doc["round"], "turn": turn, "since": doc["since"],
             "handed_back": hb["at"] if hb else None, "taken": doc["taken"] if hb else None,
@@ -211,6 +217,9 @@ class RoundStore:
             doc = self._load()
             if doc["turn"] == "approved" and self._still_approved(doc["approved"]):
                 raise RoundError("this cut is approved; withdraw the approval before handing it back")
+            if doc["turn"] == "wip":
+                raise RoundError("this cut is still in progress: the agent has not offered it yet. Notes can be "
+                                 "written; hand back once it is offered")
             active = self._active(self.notes.load()["notes"])
             if self.ranked and not active:
                 raise RoundError("nothing to hand back: write a note on an item first (to approve the picks, Approve)")
@@ -238,6 +247,8 @@ class RoundStore:
 
     def approve(self) -> dict:
         """The reviewer accepts the cut as it is on disk now (in pick mode: the ranked picks, with their notes)."""
+        if self._load()["turn"] == "wip":
+            raise RoundError("this cut is still in progress: the agent has not offered it yet")
         ranked = self.ranked.get() if self.ranked else None
         if ranked is not None and len(ranked) != self.ranked.count:
             raise RoundError(f"pick {self.ranked.count} item(s) before approving ({len(ranked)} picked)")
@@ -264,6 +275,8 @@ class RoundStore:
             if ranked is not None and self.ranked.get() != ranked:
                 raise RoundError("the picks changed while they were being approved; approve again")
             doc = self._load()
+            if doc["turn"] == "wip":
+                raise RoundError("the agent put the cut on hold while it was being approved")
             files = [{**f, "sha256": hashes[f["path"]]} for f in before]
             text = "|".join(f"{f['path']}={f['sha256']}" for f in files) + (f"|picks={','.join(ranked)}" if ranked else "")
             sig = hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -308,8 +321,27 @@ class RoundStore:
             self.notes._event("PICKUP", f"r{doc['round']}", ev_kind="round.pickup", rnd=doc["round"], data={"by": by})
         return True
 
+    def hold(self, message: str = "") -> dict:
+        """The agent shows the cut as still in progress (`wip`): the reviewer can look and write notes, but cannot
+        hand back or approve until the agent offers it with `ready`. Refused on an approved cut. Runs no gate."""
+        message = " ".join((message or "").split())
+        with self.notes._locked():
+            doc = self._load()
+            if doc["turn"] == "approved" and self._still_approved(doc["approved"]):
+                raise RoundError("this cut is approved; withdraw the approval before putting it on hold")
+            if doc["turn"] == "wip" and doc["message"] == message:
+                return self.state()
+            if doc["turn"] != "wip":
+                doc["since"] = now_iso()
+            doc.update({"turn": "wip", "handback": None, "taken": None, "message": message})
+            self._save(doc)
+            self.notes._event("HOLD", f"r{doc['round']}", _quote(message) if message else "", ev_kind="round.hold",
+                              rnd=doc["round"], data={"message": message})
+        return self.state()
+
     def ready(self, message: str = "") -> dict:
-        """The agent returns the turn: the notes are handled, or a new cut is there to look at."""
+        """The agent returns the turn: the notes are handled, or a new cut is there to look at. From `wip` this is
+        the offer: the turn becomes the reviewer's and the round number stays."""
         message = " ".join((message or "").split())
         doc = self._load()
         if doc["turn"] == "approved" and self._still_approved(doc["approved"]):

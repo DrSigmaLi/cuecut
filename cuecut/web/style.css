@@ -95,6 +95,7 @@ button.toggle.on { background: var(--accent); color: var(--accent-ink); border-c
 .round[hidden] { display: none; }
 .round-state { font-size: 13px; font-weight: 600; color: var(--open); }
 .round[data-turn="agent"] .round-state { color: var(--doing); }
+.round[data-turn="wip"] .round-state { color: var(--muted); }
 .round[data-turn="approved"] .round-state { color: var(--checked); }
 .round-msg { font-size: 12px; overflow-wrap: anywhere; }
 .round-msg:empty { display: none; }

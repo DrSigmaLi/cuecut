@@ -10,6 +10,7 @@
   cuecut notes  <folder> tail   [--follow]                print events.log (and keep following it)
   cuecut notes  <folder> tail   --json [--since SEQ] [--follow]   print events.jsonl after SEQ (for programs)
   cuecut notes  <folder> wait   [--timeout S]             block until the reviewer hands the round back or approves
+  cuecut notes  <folder> hold   ["<message>"]             show the cut as in progress; hand-back and approve wait
   cuecut notes  <folder> ready  ["<message>"]             return the turn to the reviewer (exit 4: a gate refused)
   cuecut notes  <folder> round  [--json]                  whose move it is, and whether the cut is approved
   cuecut hub    [--port 8700] [--pool 8701-8799] [--lan] [--idle-exit 10800]
@@ -65,6 +66,8 @@ def _round_line(s: dict) -> str:
               + (f"picked up {_clock(s['taken'])}" if s["taken"] else "not picked up yet")
         if s["added"]:
             who += f", {s['added']} note(s) added since"
+    elif s["turn"] == "wip":
+        who = "in progress, not offered yet" + (f": {s['message']}" if s["message"] else "")
     elif s["turn"] == "approved":
         who = f"approved {_clock(s['approved']['at'])}, cut {s['approved']['cut']}"
     else:
@@ -119,6 +122,9 @@ def cmd_notes(a) -> int:
                           + (f"  {s['label']}" if s.get("label") else ""))
                 if not slots:
                     print("no choices" + (f" in state {a.state}" if a.state else ""))
+            return 0
+        if a.action == "hold":
+            print(_round_line(f.hold(a.message)))
             return 0
         if a.action == "ready":
             print(_round_line(f.ready(a.message)))
@@ -294,6 +300,8 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--since", type=int, default=0, metavar="SEQ", help="with --json: only events after this seq")
     x = na.add_parser("wait", help="block until the reviewer hands the round back or approves the cut")
     x.add_argument("--timeout", type=float, metavar="SECONDS", help=f"give up after this long (exit {EXIT_TIMEOUT})")
+    x = na.add_parser("hold", help="show the cut as still in progress: no hand-back or approval until `ready`")
+    x.add_argument("message", nargs="?", default="", help="one line for the reviewer: what is still missing")
     x = na.add_parser("ready", help="return the turn to the reviewer")
     x.add_argument("message", nargs="?", default="", help="one line for the reviewer: what changed")
     x = na.add_parser("round", help="whose move it is, and whether the cut is approved")

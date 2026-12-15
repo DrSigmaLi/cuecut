@@ -123,7 +123,7 @@ class Folder:
 
     # ------------------------------------------------------------------ the round
     def round(self) -> dict:
-        """Whose move it is: round, turn (reviewer | agent | approved), since, handed_back, taken, message,
+        """Whose move it is: round, turn (wip | reviewer | agent | approved), since, handed_back, taken, message,
         open_notes, to_check, total_notes, open_choices, picked_choices, approve_allowed, approved ({at, round, cut, current, files} or None)."""
         return self.rounds.state()
 
@@ -131,6 +131,11 @@ class Folder:
         """Return the turn to the reviewer, with one line saying what changed. Runs the `ready` gates first:
         GateRefused (a RoundError) when one refuses. RoundError when the cut is approved."""
         return self.rounds.ready(message)
+
+    def hold(self, message: str = "") -> dict:
+        """Show the cut as still in progress (turn `wip`), with one line saying what is missing: the reviewer can
+        look and write notes, but hand-back and approval wait for `ready`. RoundError when the cut is approved."""
+        return self.rounds.hold(message)
 
     def wait(self, timeout: float | None = None, poll: float = 0.5) -> tuple[str, dict]:
         """Block until the reviewer hands the round back ("handback", which also records the pick-up) or approves

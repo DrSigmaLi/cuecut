@@ -271,7 +271,15 @@ function renderRound() {
     line = r.taken ? tf('pickedUp', {t: clock(r.taken)}) : tf('handedBack', {t: clock(r.handed_back)});
     hb.textContent = r.added ? tf('handBackAgain', {n: r.added}) : t('handedBackBtn');
     hb.disabled = !r.added;
+  } else if (r.turn === 'wip') {
+    // the agent shows the cut but has not offered it: notes may be written, hand-back and approval wait for `ready`
+    line = t('inProgress');
+    hb.textContent = t('handBack');
+    hb.disabled = true;
+    hb.title = ap.title = t('inProgressTip');
+    if (r.message) msg = `${t('agentSays')}: ${r.message}`;
   } else {
+    hb.title = '';
     line = t('yourMove') + (r.to_check ? ` · ${tf('toCheck', {n: r.to_check})}` : '');
     const items = r.open_notes + (r.picked_choices || 0);
     hb.textContent = !items ? t('handBack') : r.picked_choices ? tf('handBackItems', {n: items}) : tf('handBackN', {n: items});
@@ -285,7 +293,7 @@ function renderRound() {
   ap.textContent = t('approve');
   ap.disabled = !r.approve_allowed;
   const blockedChoices = (r.open_choices || 0) + (r.picked_choices || 0);
-  ap.title = [r.open_notes ? tf('approveBlocked', {n: r.open_notes}) : '',
+  ap.title = r.turn === 'wip' ? t('inProgressTip') : [r.open_notes ? tf('approveBlocked', {n: r.open_notes}) : '',
     blockedChoices ? tf('approveBlockedChoices', {n: blockedChoices}) : ''].filter(Boolean).join(' · ');
   ro.textContent = t('withdraw');
   box.dataset.turn = r.turn;
