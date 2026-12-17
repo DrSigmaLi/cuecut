@@ -165,15 +165,22 @@ def alive(port: int | None) -> bool:
 
 
 def free_port(lo: int, hi: int, taken: set[int]) -> int:
+    """The first port of the pool no page and no other program holds. Both addresses a page server may bind are
+    tried: on Windows a bind to 0.0.0.0 succeeds while another program listens on 127.0.0.1 at the same port, and
+    the page server, binding 127.0.0.1, then fails while the hub sends the browser to that other program."""
     for p in range(lo, hi + 1):
         if p in taken:
             continue
-        with socket.socket() as s:
-            try:
-                s.bind(("0.0.0.0", p))
-                return p
-            except OSError:
-                continue
+        ok = True
+        for host in ("127.0.0.1", "0.0.0.0"):
+            with socket.socket() as s:
+                try:
+                    s.bind((host, p))
+                except OSError:
+                    ok = False
+                    break
+        if ok:
+            return p
     raise RuntimeError(f"no free port in {lo}-{hi}")
 
 

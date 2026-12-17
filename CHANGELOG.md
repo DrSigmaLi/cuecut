@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The hub no longer hands out a port another program holds.** On Windows its test bind to 0.0.0.0 succeeded while
+  a program listened on 127.0.0.1 at that port; the page server then failed to start and the hub sent the browser to
+  the other program. Both addresses are tried now.
+
 - **A cut can be shown as still in progress.** `cuecut notes <folder> hold "<what is missing>"` (and
   `Folder.hold`) sets the round to a new turn, `wip`: the page says the cut is in progress and shows the message,
   notes can be written and handed back as usual, and Approve stays disabled until the agent offers the cut with
