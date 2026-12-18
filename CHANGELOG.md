@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-18)
 
 - **The hub no longer hands out a port another program holds.** On Windows its test bind to 0.0.0.0 succeeded while
   a program listened on 127.0.0.1 at that port; the page server then failed to start and the hub sent the browser to
